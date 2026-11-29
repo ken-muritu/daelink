@@ -25,6 +25,8 @@ namespace Daelink
         [DataMember(Name = "saveTo")] public string SaveTo { get; set; }
         [DataMember(Name = "sendTo")] public string SendTo { get; set; }
         [DataMember(Name = "lastPlace")] public string LastPlace { get; set; }
+        [DataMember(Name = "filesThumbs")] public bool FilesThumbs { get; set; }
+        [DataMember(Name = "filesPreview")] public bool FilesPreview { get; set; }
         [DataMember(Name = "phoneKeys")] public System.Collections.Generic.List<string> PhoneKeys;
 
         static readonly string File_ = Path.Combine(
