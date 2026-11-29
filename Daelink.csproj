@@ -8,7 +8,7 @@
     <RootNamespace>Daelink</RootNamespace>
     <AssemblyName>Daelink</AssemblyName>
     <ApplicationIcon>assets\daelink.ico</ApplicationIcon>
-    <Version>0.3.2</Version>
+    <Version>0.4.0</Version>
     <Product>Daelink</Product>
     <Description>Mirror and control an Android phone from Windows (scrcpy + adb).</Description>
     <Copyright>Copyright (c) 2026 Kennedy Muritu</Copyright>
@@ -16,6 +16,7 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
   <ItemGroup>
+    <Reference Include="Microsoft.VisualBasic" />
     <Reference Include="System.Management" />
     <Reference Include="System.Runtime.Serialization" />
     <PackageReference Include="Microsoft.Windows.SDK.Contracts" Version="10.0.22621.2428" />

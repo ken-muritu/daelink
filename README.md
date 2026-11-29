@@ -29,7 +29,7 @@ Site: https://daelink.daelus.co.ke
 - **Codes to the clipboard.** One-time codes (OTP, verification codes) and M-Pesa transaction codes are copied to the
   PC clipboard the moment they arrive. Turn it off with one tick box.
 - **Ctrl+Alt+P** anywhere shows or hides the phone window.
-- **Latest photos** copies the newest photos and screenshots to `Downloads\Daelink`.
+- **Transfer files** moves files both ways. Browse the phone (Camera, Screenshots, Downloads, WhatsApp, SD card or any folder), tick what you want, pick the laptop folder, then copy or move. To send, add files or folders, or drop them on the panel, then pick the phone folder. Moves delete the original only after the copy is checked by size; laptop originals go to the Recycle Bin. Photos sent to the phone show up in its Gallery. You can also drag files out of the phone list into Explorer.
 - **Pair over Wi-Fi** (Android 11+, same Wi-Fi network): pair once with the code from *Wireless debugging*, then connect
   with no cable, even after the phone restarts.
 - **Heat and battery alerts** when the phone reaches 45 °C or drops to 15%.

@@ -55,11 +55,9 @@ namespace Daelink
             AddButton("Connect by Wi-Fi", 18, 56, 324, () => phone.ConnectWifi());
             AddButton("Check / fix the connection", 18, 98, 324, phone.Reset);
             AddButton("USB tethering on", 18, 140, 160, phone.TurnOnUsbTether);
-            AddButton("Latest photos", 182, 140, 160, () =>
-            {
-                var dir = phone.GetLatestPhotos();
-                if (dir != null) Process.Start("explorer.exe", "\"" + dir + "\"");
-            });
+            var files = new Button { Text = "Transfer files...", Location = new Point(182, 140), Size = new Size(160, 38) };
+            files.Click += (s, e) => OpenTransfer(null);
+            body.Controls.Add(files);
             var pair = new Button { Text = "Pair over Wi-Fi...", Location = new Point(18, 182), Size = new Size(160, 38) };
             pair.Click += (s, e) => PairDialog();
             body.Controls.Add(pair);
@@ -99,6 +97,7 @@ namespace Daelink
             menu.Items.Add("Open Daelink", null, (s, e) => ShowPanel(false));
             menu.Items.Add("Connect", null, (s, e) => ShowPanel(true));
             menu.Items.Add("Show/hide phone (Ctrl+Alt+P)", null, (s, e) => TogglePhone(fromClick: true));
+            menu.Items.Add("Transfer files...", null, (s, e) => OpenTransfer(null));
             menu.Items.Add(new ToolStripMenuItem("Sound plays on", null, trayPc, trayPhone));
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("Quit", null, (s, e) => Quit());
@@ -113,6 +112,7 @@ namespace Daelink
             notices.Start();
 
             Brand.Apply(body);
+            AcceptDrops(this);
             Brand.Primary(primary);
         }
 
@@ -222,6 +222,27 @@ namespace Daelink
         }
 
         /// <summary>Runs a blocking phone action off the UI thread, one at a time, then brings the panel back.</summary>
+        TransferForm transfer;
+
+        /// <summary>Opens the Files window; dropped laptop files land in its "to phone" list.</summary>
+        void OpenTransfer(string[] dropped)
+        {
+            if (transfer == null || transfer.IsDisposed) transfer = new TransferForm(() => Adb.AnyReady(mirror.Serial), settings);
+            if (dropped != null) transfer.AddLocal(dropped);
+            transfer.Show();
+            transfer.WindowState = FormWindowState.Normal;
+            transfer.Activate();
+        }
+
+        /// <summary>Drop files or folders anywhere on the panel to send them to the phone.</summary>
+        void AcceptDrops(Control c)
+        {
+            c.AllowDrop = true;
+            c.DragEnter += (s, e) => e.Effect = e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None;
+            c.DragDrop += (s, e) => OpenTransfer((string[])e.Data.GetData(DataFormats.FileDrop));
+            foreach (Control child in c.Controls) AcceptDrops(child);
+        }
+
         void Run(Action action)
         {
             if (busy) { SetStatus("Still working on the last step..."); return; }

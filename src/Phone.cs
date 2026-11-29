@@ -207,31 +207,6 @@ namespace Daelink
             Adb.Run("-s", serial, "shell", "monkey", "-p", pkg, "-c", "android.intent.category.LAUNCHER", "1");
         }
 
-        /// <summary>Copies the newest photos and screenshots to Downloads\Daelink and returns that folder.</summary>
-        public string GetLatestPhotos(int count = 10)
-        {
-            var serial = Adb.AnyReady(mirror.Serial);
-            if (serial == null) { status("Connect to the phone first."); return null; }
-            status("Finding the newest photos and screenshots...");
-            var list = Adb.Shell(serial,
-                "ls -t -d /sdcard/DCIM/Camera/* /sdcard/DCIM/Screenshots/* /sdcard/Pictures/Screenshots/* 2>/dev/null | head -" + count)
-                .Split('\n').Select(l => l.Trim()).Where(l => l.StartsWith("/sdcard/") && !l.EndsWith("*")).ToList();
-            if (list.Count == 0) { status("No photos or screenshots found on the phone."); return null; }
-            var dir = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads", "Daelink");
-            System.IO.Directory.CreateDirectory(dir);
-            int got = 0;
-            foreach (var f in list)
-            {
-                var dest = System.IO.Path.Combine(dir, f.Substring(f.LastIndexOf('/') + 1));
-                if (System.IO.File.Exists(dest)) { got++; continue; }
-                status("Copying " + (got + 1) + " of " + list.Count + "...");
-                Adb.RunWait(120000, "-s", serial, "pull", f, dest);
-                if (System.IO.File.Exists(dest)) got++;
-            }
-            status("Copied " + got + " of " + list.Count + " newest photos to Downloads\\Daelink.");
-            return dir;
-        }
-
         /// <summary>
         /// Android 11+ wireless debugging: pair once with the code from Settings, then connect over Wi-Fi with no cable,
         /// even after the phone restarts (while both are on the same Wi-Fi and wireless debugging is on).

@@ -21,6 +21,10 @@ namespace Daelink
         /// <summary>Skip the fingerprint + Windows Hello check even when the companion app is on the phone.</summary>
         [DataMember(Name = "noFingerprint")] public bool NoFingerprint { get; set; }
         /// <summary>Device public keys (base64 SubjectPublicKeyInfo) of phones linked with a fingerprint.</summary>
+        /// <summary>Files window: last laptop folder, phone folder and phone place used.</summary>
+        [DataMember(Name = "saveTo")] public string SaveTo { get; set; }
+        [DataMember(Name = "sendTo")] public string SendTo { get; set; }
+        [DataMember(Name = "lastPlace")] public string LastPlace { get; set; }
         [DataMember(Name = "phoneKeys")] public System.Collections.Generic.List<string> PhoneKeys;
 
         static readonly string File_ = Path.Combine(

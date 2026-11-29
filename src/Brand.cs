@@ -56,6 +56,8 @@ namespace Daelink
                     b.UseVisualStyleBackColor = false;
                 }
                 else if (c is GroupBox g) { g.ForeColor = Navy; Apply(g); }
+                else if (c is TabPage tp) { tp.BackColor = Ivory; Apply(tp); }
+                else if (c is TabControl || c is Panel) Apply(c);
                 else if (c is CheckBox || c is RadioButton) c.ForeColor = Night;
                 else if (c is TextBox t) { t.BorderStyle = BorderStyle.FixedSingle; t.BackColor = Color.White; }
                 else if (c is Label l && l.ForeColor != Muted) l.ForeColor = Night;
