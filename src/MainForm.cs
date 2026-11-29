@@ -64,7 +64,7 @@ namespace Daelink
             pair.Click += (s, e) => PairDialog();
             body.Controls.Add(pair);
             var toggle = new Button { Text = "Show/hide (Ctrl+Alt+P)", Location = new Point(182, 182), Size = new Size(160, 38) };
-            toggle.Click += (s, e) => TogglePhone();
+            toggle.Click += (s, e) => TogglePhone(fromClick: true);
             body.Controls.Add(toggle);
 
             var sound = new GroupBox { Text = "Phone sound plays on", Location = new Point(18, 226), Size = new Size(324, 52) };
@@ -98,7 +98,7 @@ namespace Daelink
             var menu = new ContextMenuStrip();
             menu.Items.Add("Open Daelink", null, (s, e) => ShowPanel(false));
             menu.Items.Add("Connect", null, (s, e) => ShowPanel(true));
-            menu.Items.Add("Show/hide phone (Ctrl+Alt+P)", null, (s, e) => TogglePhone());
+            menu.Items.Add("Show/hide phone (Ctrl+Alt+P)", null, (s, e) => TogglePhone(fromClick: true));
             menu.Items.Add(new ToolStripMenuItem("Sound plays on", null, trayPc, trayPhone));
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("Quit", null, (s, e) => Quit());
@@ -156,11 +156,16 @@ namespace Daelink
         }
 
         /// <summary>Brings the phone window up, or tucks it away if it is already in front. Connects if it isn't open.</summary>
-        void TogglePhone()
+        /// <summary>
+        /// Hotkey: hide the phone when it is in front, otherwise bring it to the front.
+        /// Tray menu or panel button: they take the focus themselves, so hide whenever the phone is on screen.
+        /// </summary>
+        void TogglePhone(bool fromClick = false)
         {
             var h = mirror.Window;
             if (h == IntPtr.Zero) { ShowPanel(true); return; }
-            if (GetForegroundWindow() == h && !IsIconic(h)) ShowWindow(h, 6 /* SW_MINIMIZE */);
+            bool shown = !IsIconic(h) && (fromClick || GetForegroundWindow() == h);
+            if (shown) ShowWindow(h, 6 /* SW_MINIMIZE */);
             else { ShowWindow(h, 9 /* SW_RESTORE */); SetForegroundWindow(h); }
         }
 
