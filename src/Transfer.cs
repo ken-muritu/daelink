@@ -302,7 +302,7 @@ namespace Daelink
             var open = new ToolStripMenuItem("Open", null, (s, e) => OpenEntry()) { ShortcutKeyDisplayString = "Enter" };
             var copy = new ToolStripMenuItem("Copy (paste anywhere on the laptop)", null, (s, e) => CopyToClipboard()) { ShortcutKeyDisplayString = "Ctrl+C" };
             var save = new ToolStripMenuItem("Copy to the Save to folder", null, (s, e) => Pull());
-            var location = new ToolStripMenuItem("Open file location", null, (s, e) => { var x = Selected().FirstOrDefault(); if (x != null) Go(Parent(x.Path)); });
+            var location = new ToolStripMenuItem("Open file location", null, (s, e) => { var x = Selected().FirstOrDefault(); if (x != null) Go(ParentDir(x.Path)); });
             var rename = new ToolStripMenuItem("Rename", null, (s, e) => Rename()) { ShortcutKeyDisplayString = "F2" };
             var delete = new ToolStripMenuItem("Delete from phone", null, (s, e) => DeleteSelected()) { ShortcutKeyDisplayString = "Del" };
             var newDir = new ToolStripMenuItem("New folder", null, (s, e) => NewFolder()) { ShortcutKeyDisplayString = "Ctrl+Shift+N" };
@@ -351,7 +351,7 @@ namespace Daelink
 
         static string Q(string s) => "'" + s.Replace("'", "'\\''") + "'";
         static string Leaf(string path) => path.Substring(path.TrimEnd('/').LastIndexOf('/') + 1);
-        static string Parent(string path) => path.Substring(0, Math.Max(1, path.TrimEnd('/').LastIndexOf('/')));
+        static string ParentDir(string path) => path.Substring(0, Math.Max(1, path.TrimEnd('/').LastIndexOf('/')));
 
         string Pretty(string p)
         {
@@ -375,21 +375,21 @@ namespace Daelink
         void Go(string dir)
         {
             if (dir != view && view != "") { back.Push(view); forward.Clear(); }
-            Load(dir);
+            OpenDir(dir);
         }
 
-        void GoBack() { if (back.Count > 0) { forward.Push(view); Load(back.Pop()); } }
-        void GoForward() { if (forward.Count > 0) { back.Push(view); Load(forward.Pop()); } }
+        void GoBack() { if (back.Count > 0) { forward.Push(view); OpenDir(back.Pop()); } }
+        void GoForward() { if (forward.Count > 0) { back.Push(view); OpenDir(forward.Pop()); } }
         void GoUp()
         {
             if (view.StartsWith("*")) { GoBack(); return; }
-            if (view != Root && view != sdRoot) Go(Parent(view));
+            if (view != Root && view != sdRoot) Go(ParentDir(view));
         }
 
-        void Refresh(bool hard) { if (hard) listCache.Remove(view); Load(view); }
+        void Refresh(bool hard) { if (hard) listCache.Remove(view); OpenDir(view); }
 
         /// <summary>Shows a folder (or Recent): cached listing at once, then a fresh one from the phone.</summary>
-        void Load(string dir)
+        void OpenDir(string dir)
         {
             view = dir;
             results = dir.StartsWith("*");
@@ -493,7 +493,7 @@ namespace Daelink
             Func<Entry, object> key;
             if (sortCol == 0) key = e => Leaf(e.Path).ToLowerInvariant();
             else if (sortCol == 1) key = e => e.Size;
-            else if (sortCol == 3) key = e => Parent(e.Path);
+            else if (sortCol == 3) key = e => ParentDir(e.Path);
             else key = e => e.Secs;
             var dirsFirst = shown.OrderByDescending(e => e.Dir);
             var sorted = (sortAsc ? dirsFirst.ThenBy(key) : dirsFirst.ThenByDescending(key)).ToList();
@@ -505,7 +505,7 @@ namespace Daelink
             itemByPath.Clear();
             foreach (var e in sorted)
             {
-                var it = new ListViewItem(new[] { Leaf(e.Path), e.Dir ? "Folder" : Bytes(e.Size), e.Time.ToString("d MMM yyyy, HH:mm"), results ? Pretty(Parent(e.Path)) : "" })
+                var it = new ListViewItem(new[] { Leaf(e.Path), e.Dir ? "Folder" : Bytes(e.Size), e.Time.ToString("d MMM yyyy, HH:mm"), results ? Pretty(ParentDir(e.Path)) : "" })
                 { Tag = e, Checked = ticked.Contains(e.Path), ImageKey = large.Images.ContainsKey(ThumbKey(e)) ? ThumbKey(e) : e.Dir ? "dir" : "file" };
                 if (phoneList.View == View.Details) it.ImageIndex = e.Dir ? 0 : 1;
                 phoneList.Items.Add(it);
@@ -640,14 +640,14 @@ namespace Daelink
             if (sel.Count != 1) { PreviewNone(sel.Count == 0 ? "Select a file to preview it." : sel.Count + " items selected · " + Bytes(sel.Sum(x => x.Size))); return; }
             var e = sel[0];
             if (e.Dir) { PreviewNone(Leaf(e.Path) + "\nFolder · modified " + e.Time.ToString("d MMM yyyy, HH:mm") + "\nDouble-click to open it."); return; }
-            var info = Leaf(e.Path) + "\n" + Bytes(e.Size) + " · modified " + e.Time.ToString("d MMM yyyy, HH:mm") + "\n" + Pretty(Parent(e.Path));
+            var info = Leaf(e.Path) + "\n" + Bytes(e.Size) + " · modified " + e.Time.ToString("d MMM yyyy, HH:mm") + "\n" + Pretty(ParentDir(e.Path));
             if (e.Size > PreviewMaxBytes) { PreviewNone(info + "\nToo big to preview. Double-click to open it."); return; }
             PreviewNone("Loading preview...\n" + info);
             Task.Run(() => Fetch(e)).ContinueWith(t => Ui(() =>
             {
                 if (mine != previewGen) return;
                 if (t.Result == null) { PreviewNone("Couldn't read this file from the phone.\n" + info); return; }
-                Render(t.Result, Leaf(e.Path), e.Size, e.Time, Pretty(Parent(e.Path)), true);
+                Render(t.Result, Leaf(e.Path), e.Size, e.Time, Pretty(ParentDir(e.Path)), true);
             }));
         }
         int previewGen;
@@ -744,7 +744,7 @@ namespace Daelink
             var name = Prompt("Rename", "New name:", Leaf(e.Path));
             if (name == null || name == Leaf(e.Path)) return;
             if (name.IndexOf('/') >= 0) { Say("A name can't contain /."); return; }
-            var target = Parent(e.Path) + "/" + name;
+            var target = ParentDir(e.Path) + "/" + name;
             Phone(serial =>
             {
                 if (RemoteSize(serial, target) >= 0 || Adb.Shell(serial, "[ -e " + Q(target) + " ] && echo yes").Contains("yes")) return "There's already something called " + name + " there.";
@@ -801,7 +801,7 @@ namespace Daelink
             {
                 Say(t.Result);
                 listCache.Clear();
-                if (view == dir) { if (dir.StartsWith("*search")) DeepSearch(); else Load(dir); }
+                if (view == dir) { if (dir.StartsWith("*search")) DeepSearch(); else OpenDir(dir); }
             }));
         }
 
