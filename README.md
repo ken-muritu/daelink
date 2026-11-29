@@ -4,6 +4,8 @@ Mirror and control an Android phone from a Windows PC in one click. Daelink find
 the USB-tether network or the phone's Wi-Fi hotspot, and opens its screen at the phone's real-world size.
 It is a small Windows app built on [scrcpy](https://github.com/Genymobile/scrcpy) and adb.
 
+Site: https://daelink.daelus.co.ke
+
 ![Daelink panel](docs/panel.png)
 
 ## What it does
@@ -31,6 +33,10 @@ It is a small Windows app built on [scrcpy](https://github.com/Genymobile/scrcpy
 - **Pair over Wi-Fi** (Android 11+, same Wi-Fi network): pair once with the code from *Wireless debugging*, then connect
   with no cable, even after the phone restarts.
 - **Heat and battery alerts** when the phone reaches 45 °C or drops to 15%.
+- **Fingerprint-confirmed linking** (optional, with the Daelink companion app for Android): a new laptop is only
+  trusted after Windows Hello on the PC and your fingerprint (or screen lock) on the phone. The phone signs a one-time
+  challenge with a hardware-backed key; Daelink checks the signature before opening the phone. Unlink a laptop in the
+  app and it has to be confirmed again. Without the app, nothing changes.
 - Only one copy runs at a time. Launching it again brings the panel forward and connects.
 
 ## Install

@@ -14,7 +14,12 @@ jobs:
         with: { distribution: temurin, java-version: "17" }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: "8.10.2" }
+      - name: Release key
+        env: { KS: "${{ secrets.DAELINK_KEYSTORE_B64 }}" }
+        run: |
+          if [ -n "$KS" ]; then echo "$KS" | base64 -d > "$RUNNER_TEMP/release.p12"; echo "DAELINK_KEYSTORE=$RUNNER_TEMP/release.p12" >> "$GITHUB_ENV"; fi
       - name: Build APK
+        env: { DAELINK_KEYSTORE_PASSWORD: "${{ secrets.DAELINK_KEYSTORE_PASSWORD }}" }
         run: gradle -p android assembleRelease --no-daemon
       - name: Rename
         run: cp android/app/build/outputs/apk/release/app-release.apk Daelink-companion.apk
