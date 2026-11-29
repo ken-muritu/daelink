@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy · Daelink</title>
+<meta name="description" content="Daelink collects nothing. No accounts, no analytics in the app, no servers. Your phone's data stays between your phone and your laptop.">
+<meta property="og:title" content="Privacy · Daelink">
+<meta property="og:description" content="Daelink collects nothing. No accounts, no analytics in the app, no servers. Your phone's data stays between your phone and your laptop.">
+<meta property="og:image" content="https://daelink.vercel.app/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0D1424">
+<link rel="icon" href="/mark.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://api.fontshare.com" crossorigin>
+<link href="https://api.fontshare.com/v2/css?f[]=general-sans@500,600&f[]=satoshi@400,500,700&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <a class="brand" href="/"><img src="/mark.svg" alt="" width="28" height="28">Daelink</a>
+  <nav class="links" aria-label="Main">
+    <a href="/#how">How it works</a><a href="/security">Security</a><a href="/docs">Docs</a><a href="https://github.com/ken-muritu/daelink">GitHub</a>
+  </nav>
+  <a class="btn gold sm go" href="/download">Download <span class="ar">↓</span></a>
+</div></header>
+<main>
+<section class="page-hero dark"><div class="wrap">
+  <span class="kick">PRIVACY</span>
+  <h1>We collect<br><span class="em">nothing.</span></h1>
+  <p class="lede">Daelink is software on your laptop, not a service. There is no account, no server and nothing for us to see.</p>
+</div></section>
+
+<section class="sec ivory"><div class="wrap prose">
+  <h2>The app</h2>
+  <ul>
+    <li>Daelink connects only to the phone you link, over your own cable or network.</li>
+    <li>It reads notifications to show them on Windows and copy codes to your clipboard. They are not saved to disk or sent anywhere.</li>
+    <li>Your settings (window title, sound choice, tick boxes) are saved in <code>%APPDATA%\Daelink\settings.json</code> on your laptop.</li>
+    <li>Photos you fetch are copied to <code>Downloads\Daelink</code> on your laptop and nowhere else.</li>
+    <li>The app has no analytics, no crash reporting and no update check.</li>
+  </ul>
+  <h2>This website</h2>
+  <p>This site is hosted on Vercel, which keeps standard server logs. It loads fonts from Fontshare and Google Fonts. It sets no cookies and has no trackers.</p>
+  <h2>Contact</h2>
+  <p>Daelink is made by <a href="https://daelus.co.ke">Daelus</a>. Questions go to <a href="https://github.com/ken-muritu/daelink/issues">GitHub issues</a>.</p>
+  <p style="margin-top:32px;font-size:14px">Last updated 29 November 2026.</p>
+</div></section>
+</main>
+<footer><div class="wrap">
+  <div class="row">
+    <div><a class="brand" href="/"><img src="/mark.svg" alt="" width="28" height="28">Daelink</a>
+      <p class="say">Your Android phone, on your Windows laptop. No app on the phone, no account, no cloud.</p></div>
+    <nav aria-label="Footer"><a href="/download">Download</a><a href="/security">Security</a><a href="/docs">Docs</a><a href="/privacy">Privacy</a><a href="https://github.com/ken-muritu/daelink">GitHub</a></nav>
+  </div>
+  <div class="fine"><span>© 2026 Daelus · MIT licence</span><span>Built on <a href="https://github.com/Genymobile/scrcpy">scrcpy</a></span></div>
+</div></footer>
+<script>
+const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('in');io.unobserve(e.target)}}),{threshold:.15});
+document.querySelectorAll('.reveal').forEach(el=>io.observe(el));
+</script>
+</body>
+</html>

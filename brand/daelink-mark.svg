@@ -1,6 +1,13 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Daelink">
-  <rect width="64" height="64" rx="14" fill="#1C2B4A"/>
-  <rect x="15" y="12" width="15" height="40" rx="4" fill="none" stroke="#FFFFFF" stroke-width="3.5"/>
-  <circle cx="22.5" cy="45.5" r="1.8" fill="#FFFFFF"/>
-  <path d="M30 14 H33 A18 18 0 0 1 33 50 H30" fill="none" stroke="#DAA442" stroke-width="4" stroke-linecap="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect width="64" height="64" rx="15" fill="#0D1424"/>
+  <g fill="none" stroke-width="4">
+    <rect x="11" y="29" width="42" height="25" rx="5" stroke="#F3EEE6"/>
+    <rect x="23" y="9" width="17" height="32" rx="5" stroke="#D9A54C"/>
+    <!-- left crossing: phone over screen -->
+    <path d="M23 24 V34" stroke="#0D1424" stroke-width="8"/>
+    <path d="M23 23 V35" stroke="#D9A54C"/>
+    <!-- right crossing: screen over phone -->
+    <path d="M35 29 H45" stroke="#0D1424" stroke-width="8"/>
+    <path d="M34 29 H46" stroke="#F3EEE6"/>
+  </g>
 </svg>

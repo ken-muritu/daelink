@@ -1,0 +1,52 @@
+<!--TITLE:Docs · Daelink-->
+<!--DESC:How to set up and use Daelink: connecting, Wi-Fi pairing, notifications, codes, shortcuts and fixes for common problems.-->
+<section class="page-hero dark"><div class="wrap">
+  <span class="kick">DOCS</span>
+  <h1>Set up once.<br><span class="em">Then forget it.</span></h1>
+  <p class="lede">Everything Daelink does, how to turn it on or off, and what to do when the link drops.</p>
+</div></section>
+
+<section class="sec ivory"><div class="wrap prose">
+  <h2>Connecting</h2>
+  <p>Daelink tries each way to reach the phone in turn: the <b>cable</b>, the <b>USB tethering</b> network, the phone's <b>hotspot</b>, then <b>Wi-Fi pairing</b>. While the cable is in, it switches the phone to network mode so you can unplug and stay linked.</p>
+  <ul>
+    <li><b>Connect by cable</b> and <b>Connect by Wi-Fi</b> force one route.</li>
+    <li><b>Check / fix the connection</b> restarts adb and reconnects everything it can find.</li>
+    <li><b>Turn on USB tethering</b> flips the tethering switch on the phone for you.</li>
+  </ul>
+
+  <h2>Pair over Wi-Fi</h2>
+  <p>On Android 11 or later, with the phone and laptop on the same Wi-Fi network:</p>
+  <ol>
+    <li>On the phone, open Developer options › <b>Wireless debugging</b> and turn it on.</li>
+    <li>Tap <b>Pair device with pairing code</b>.</li>
+    <li>In Daelink, click <b>Pair over Wi-Fi…</b> and type the IP address, port and six-digit code shown on the phone.</li>
+  </ol>
+  <p>After that, Daelink finds the phone on the network by itself, even after the phone restarts.</p>
+
+  <h2>Notifications and codes</h2>
+  <p>New phone notifications show up as Windows notifications. Click one to open that app in the phone window. One-time codes and M-Pesa transaction codes are also copied to the clipboard. Both can be turned off with a tick box in the panel.</p>
+
+  <h2>Shortcuts and tray</h2>
+  <ul>
+    <li><code>Ctrl+Alt+P</code> shows or hides the phone window from anywhere.</li>
+    <li>Closing the panel hides it in the tray. Right-click the tray icon to connect, switch where sound plays or quit.</li>
+    <li>Tick <b>Start with Windows</b> to have Daelink waiting in the tray after sign-in.</li>
+  </ul>
+
+  <h2>Settings file</h2>
+  <p>Settings live in <code>%APPDATA%\Daelink\settings.json</code>. <code>title</code> is the phone window's name and <code>sound</code> is <code>pc</code> or <code>phone</code>.</p>
+
+  <h2>Fixes</h2>
+  <h3>The phone says "unauthorised"</h3>
+  <p>Unlock the phone and tap Allow on the prompt. If there is no prompt, unplug and plug the cable back in.</p>
+  <h3>It stopped connecting after the phone restarted</h3>
+  <p>Network mode turns off when the phone restarts. Plug in the cable once, or use Wi-Fi pairing on Android 11 and later.</p>
+  <h3>USB tethering turned itself off</h3>
+  <p>Android turns tethering off when the cable comes out or the phone restarts. Click <b>Turn on USB tethering</b>.</p>
+  <h3>The phone runs hot</h3>
+  <p>Daelink already streams at a light setting and turns the phone's screen off while mirroring. Take the phone out of its case and off soft surfaces while charging.</p>
+
+  <h2>Build it yourself</h2>
+  <p>Daelink is a small .NET Framework 4.8 app. Run <code>dotnet build Daelink.csproj -c Release</code> and put a scrcpy release folder next to the exe. The source is on <a href="https://github.com/ken-muritu/daelink">GitHub</a>.</p>
+</div></section>
