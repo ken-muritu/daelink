@@ -5,3 +5,6 @@ pkg/
 *.user
 .vs/
 PLAN.md
+site/.vercel
+.vercel
+TRUEHOST-DNS-REQUEST.md

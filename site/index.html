@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Daelink: your phone, on your laptop</title>
+<meta name="description" content="Use your Android phone from your Windows laptop without picking it up. Screen, notifications, codes and photos. No app on the phone, no account, no cloud.">
+<meta property="og:title" content="Daelink: your phone, on your laptop">
+<meta property="og:description" content="No app on the phone. No account. No cloud. Free and open source, by Daelus.">
+<meta property="og:image" content="https://daelink.daelus.co.ke/og.png">
+<meta name="theme-color" content="#1C2B4A">
+<link rel="icon" href="/mark.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,700&display=swap" rel="stylesheet">
+<style>
+  :root{--navy:#1C2B4A;--navy-deep:#0F1A30;--gold:#DAA442;--gold-ink:#8A6218;--gold-soft:#F7EFDC;--ink-muted:#4A5568;--line:#E3E7EC;--paper-2:#F3F5F7}
+  *{box-sizing:border-box;margin:0}
+  body{font-family:"DM Sans",system-ui,sans-serif;color:var(--navy);background:#fff;line-height:1.55;-webkit-font-smoothing:antialiased}
+  a{color:inherit}
+  .wrap{max-width:1040px;margin:0 auto;padding:0 20px}
+  header{border-bottom:1px solid var(--line)}
+  header .wrap{display:flex;align-items:center;justify-content:center;gap:28px;height:60px}
+  .brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:19px;text-decoration:none}
+  .brand img{width:30px;height:30px}
+  .brand b{color:var(--gold-ink);font-weight:700}
+  nav a{font-size:15px;color:var(--ink-muted);text-decoration:none;margin-left:20px}
+  nav a:hover{color:var(--navy)}
+  .hero{text-align:center;padding:64px 0 40px}
+  .hero h1{font-size:clamp(34px,6vw,58px);line-height:1.05;letter-spacing:-.02em;font-weight:700;max-width:14ch;margin:0 auto}
+  .hero p{font-size:clamp(17px,2.2vw,20px);color:var(--ink-muted);max-width:40ch;margin:18px auto 0}
+  .cta{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin-top:28px}
+  .btn{display:inline-flex;align-items:center;min-height:48px;padding:0 22px;border-radius:10px;font-weight:600;text-decoration:none;font-size:16px}
+  .btn.primary{background:var(--navy);color:#fff}
+  .btn.primary:hover{background:var(--navy-deep)}
+  .btn.ghost{border:1.5px solid var(--line)}
+  .btn.ghost:hover{border-color:var(--navy)}
+  .promise{display:flex;justify-content:center;gap:10px;flex-wrap:wrap;margin-top:26px}
+  .promise span{background:var(--gold-soft);color:var(--gold-ink);font-weight:600;font-size:14px;padding:6px 12px;border-radius:999px}
+  .shot{display:flex;justify-content:center;padding:8px 0 56px}
+  .shot img{width:min(380px,90vw);height:auto;border-radius:14px;border:1px solid var(--line);box-shadow:0 20px 50px -24px rgba(15,26,48,.35)}
+  section{padding:56px 0;border-top:1px solid var(--line)}
+  h2{font-size:clamp(26px,3.6vw,36px);letter-spacing:-.015em;text-align:center;margin-bottom:10px}
+  .lead{text-align:center;color:var(--ink-muted);max-width:52ch;margin:0 auto 36px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:16px}
+  .card{border:1px solid var(--line);border-radius:12px;padding:20px}
+  .card h3{font-size:17px;margin-bottom:6px}
+  .card p{color:var(--ink-muted);font-size:15px}
+  .card .k{display:block;width:28px;height:3px;background:var(--gold);border-radius:2px;margin-bottom:14px}
+  .tbl{overflow-x:auto}
+  table{width:100%;border-collapse:collapse;font-size:15px;min-width:560px}
+  th,td{text-align:left;padding:12px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{font-weight:600}
+  td.y{color:var(--navy);font-weight:600} td.n{color:var(--ink-muted)}
+  .steps{counter-reset:s;display:grid;gap:14px;max-width:620px;margin:0 auto;padding:0}
+  .steps li{list-style:none;counter-increment:s;display:flex;gap:14px;align-items:flex-start}
+  .steps li::before{content:counter(s);flex:0 0 30px;height:30px;border-radius:50%;background:var(--navy);color:#fff;display:grid;place-items:center;font-weight:700;font-size:14px}
+  .note{max-width:620px;margin:22px auto 0;background:var(--paper-2);border-radius:10px;padding:14px 16px;font-size:14px;color:var(--ink-muted)}
+  footer{border-top:1px solid var(--line);padding:28px 0;text-align:center;font-size:14px;color:var(--ink-muted)}
+  @media (max-width:560px){nav{display:none}.hero{padding-top:40px}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <a class="brand" href="/"><img src="/mark.svg" alt=""> Dae<b>link</b></a>
+  <nav><a href="#features">Features</a><a href="#compare">Compare</a><a href="#start">Get started</a><a href="https://github.com/ken-muritu/daelink">GitHub</a></nav>
+</div></header>
+
+<main>
+<div class="wrap hero">
+  <h1>Your phone, on your laptop.</h1>
+  <p>Use your Android phone from Windows without picking it up: its screen, notifications, codes and photos.</p>
+  <div class="cta">
+    <a class="btn primary" href="https://github.com/ken-muritu/daelink/releases/latest">Download for Windows</a>
+    <a class="btn ghost" href="#start">How it works</a>
+  </div>
+  <div class="promise"><span>No app on the phone</span><span>No account</span><span>No cloud</span><span>Free &amp; open source</span></div>
+</div>
+<div class="wrap shot"><img src="/panel.png" alt="The Daelink panel on Windows" width="376" height="463"></div>
+
+<section id="features"><div class="wrap">
+  <h2>Keep the phone down</h2>
+  <p class="lead">Everything you reach for the phone to do, done from the keyboard you are already using.</p>
+  <div class="grid">
+    <div class="card"><i class="k"></i><h3>The real screen, life-size</h3><p>Mirror and control the phone with your mouse and keyboard. The window matches the phone's true size on your monitor.</p></div>
+    <div class="card"><i class="k"></i><h3>Codes land in your clipboard</h3><p>One-time codes and M-Pesa transaction codes are copied to the PC the moment they arrive. Just paste.</p></div>
+    <div class="card"><i class="k"></i><h3>Notifications on Windows</h3><p>New messages pop up on the laptop. Click one and that app opens in the phone window.</p></div>
+    <div class="card"><i class="k"></i><h3>Screen off, phone cool</h3><p>The phone's own screen stays dark while you use it from the PC. Less heat, longer battery, nothing to read over your shoulder.</p></div>
+    <div class="card"><i class="k"></i><h3>Ctrl+Alt+P</h3><p>One shortcut from anywhere brings the phone up or tucks it away.</p></div>
+    <div class="card"><i class="k"></i><h3>Cable, tether or Wi-Fi</h3><p>Finds the phone over the cable, USB tethering or its hotspot, and reconnects on its own. Latest photos are one click away.</p></div>
+  </div>
+</div></section>
+
+<section id="compare"><div class="wrap">
+  <h2>Why Daelink</h2>
+  <p class="lead">Other tools ask for an app, an account, or a particular phone brand.</p>
+  <div class="tbl"><table>
+    <tr><th></th><th>Daelink</th><th>Phone Link</th><th>KDE Connect</th><th>AirDroid</th></tr>
+    <tr><td>Full screen control, any Android phone</td><td class="y">Yes</td><td class="n">Selected brands</td><td class="n">No</td><td class="n">Paid plans</td></tr>
+    <tr><td>App needed on the phone</td><td class="y">No</td><td class="n">Yes</td><td class="n">Yes</td><td class="n">Yes</td></tr>
+    <tr><td>Account or cloud</td><td class="y">None</td><td class="n">Microsoft account</td><td class="y">None</td><td class="n">Account</td></tr>
+    <tr><td>Codes copied to the PC</td><td class="y">Yes</td><td class="n">No</td><td class="n">No</td><td class="n">No</td></tr>
+  </table></div>
+</div></section>
+
+<section id="start"><div class="wrap">
+  <h2>Get started in a minute</h2>
+  <p class="lead">Windows 10 or 11 and an Android phone with a USB cable.</p>
+  <ol class="steps">
+    <li><div>On the phone, open <b>Settings › About phone</b> and tap <b>Build number</b> seven times. Then turn on <b>Developer options › USB debugging</b>.</div></li>
+    <li><div>Download Daelink, unzip it, plug in the phone and run <b>Daelink.exe</b>.</div></li>
+    <li><div>Tap <b>Allow</b> on the phone once. From then on Daelink connects by itself, even without the cable.</div></li>
+  </ol>
+  <p class="note">Everything stays between your phone and your PC. Daelink reads notifications over the local connection only, and never stores or sends them anywhere.</p>
+</div></section>
+</main>
+
+<footer><div class="wrap">Daelink is made by <a href="https://daelus.co.ke">Daelus</a>. MIT licensed. Built on <a href="https://github.com/Genymobile/scrcpy">scrcpy</a>.</div></footer>
+</body>
+</html>
