@@ -5,6 +5,9 @@ on:
     paths: ["android/**", ".github/workflows/android.yml"]
     tags: ["v*"]
   workflow_dispatch:
+permissions:
+  contents: write
+
 jobs:
   apk:
     runs-on: ubuntu-latest
