@@ -193,12 +193,16 @@ namespace Daelink
             // The close button hides to the tray; Quit in the tray menu exits.
             if (!quitting && e.CloseReason == CloseReason.UserClosing) { e.Cancel = true; Hide(); return; }
             base.OnFormClosing(e);
+            // Any other close (Task Manager's End task, a raw WM_CLOSE) would leave a running process with no
+            // panel and no tray icon, so quit properly instead.
+            if (!e.Cancel && !quitting) Quit();
         }
 
         void Quit()
         {
             quitting = true;
             tray.Visible = false;
+            mirror.Stop(); // otherwise the phone window outlives Daelink and the next start opens a second one
             Application.Exit();
         }
 
@@ -223,7 +227,7 @@ namespace Daelink
             if (busy) { SetStatus("Still working on the last step..."); return; }
             busy = true;
             UseWaitCursor = true;
-            foreach (Control c in Controls) if (c is Button) c.Enabled = false;
+            foreach (Control c in body.Controls) if (c is Button) c.Enabled = false;
             Task.Run(() =>
             {
                 try { action(); }
@@ -235,7 +239,7 @@ namespace Daelink
             {
                 busy = false;
                 UseWaitCursor = false;
-                foreach (Control c in Controls) if (c is Button) c.Enabled = true;
+                foreach (Control c in body.Controls) if (c is Button) c.Enabled = true;
                 ShowInfo(t.Result.Item1, t.Result.Item2);
                 if (Visible) { WindowState = FormWindowState.Normal; Activate(); }
             })));
