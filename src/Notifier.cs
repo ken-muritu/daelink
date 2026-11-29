@@ -73,7 +73,7 @@ namespace Daelink
         static readonly Regex MpesaCode = new Regex(@"\b([A-Z0-9]{10})\s+Confirmed", RegexOptions.Compiled);
         static readonly Regex OtpHint = new Regex(@"\b(code|otp|one[- ]time|verification|verify|passcode|pin|token|login)\b",
                                                   RegexOptions.IgnoreCase | RegexOptions.Compiled);
-        static readonly Regex OtpDigits = new Regex(@"(?<![\d.,])(\d{4,8})(?![\d.,])", RegexOptions.Compiled);
+        static readonly Regex OtpDigits = new Regex(@"(?<!\d|\d[.,])(\d{4,8})(?!\d|[.,]\d)", RegexOptions.Compiled);
 
         /// <summary>M-Pesa transaction codes first, then one-time codes (4-8 digits next to words like "code" or "OTP").</summary>
         public static void FindCode(PhoneNotice n)
