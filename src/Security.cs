@@ -67,7 +67,10 @@ namespace Daelink
             if (trusted != null && trusted.Pcs != null && trusted.Pcs.Contains(PcId) && settings.PhoneKeys.Contains(trusted.Pub))
                 return true;
 
-            status("New link: confirm on this laptop with Windows Hello...");
+            if (!HelloReady())
+                status("Windows Hello is not set up on this laptop, so only the phone will be asked. " +
+                       "Set up a PIN in Settings > Accounts > Sign-in options for both checks.");
+            else status("New link: confirm on this laptop with Windows Hello...");
             if (!WindowsHello("Link this laptop to your phone with Daelink"))
             {
                 status("Link cancelled on the laptop. Nothing was opened.");
@@ -100,6 +103,12 @@ namespace Daelink
             if (!settings.PhoneKeys.Contains(r.Pub)) { settings.PhoneKeys.Add(r.Pub); settings.Save(); }
             status("Linked. Confirmed by fingerprint.");
             return true;
+        }
+
+        static bool HelloReady()
+        {
+            try { return UserConsentVerifier.CheckAvailabilityAsync().AsTask().Result == UserConsentVerifierAvailability.Available; }
+            catch { return false; }
         }
 
         static bool WindowsHello(string message)
