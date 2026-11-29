@@ -1,0 +1,62 @@
+# Daelink
+
+Mirror and control an Android phone from a Windows PC in one click. Daelink finds the phone over the cable,
+the USB-tether network or the phone's Wi-Fi hotspot, and opens its screen at the phone's real-world size.
+It is a small Windows app built on [scrcpy](https://github.com/Genymobile/scrcpy) and adb.
+
+![Daelink panel](docs/panel.png)
+
+## What it does
+
+- **Connects on launch.** It tries the cable first, then the USB-tether gateway, then the hotspot gateway (port 5555).
+  While the cable is in, it runs `adb tcpip 5555` so you can unplug later and stay connected.
+- **Life-size window.** The window size comes from the phone's pixels and DPI and the monitor's physical size
+  (read from EDID), so the phone on screen matches the phone in your hand. You can still resize it.
+- **Sound on the PC or the phone.** Your choice is saved, and changing it reopens the mirror with or without `--no-audio`.
+- **Light on the phone.** It streams at `--max-size=1024 --max-fps=30 --video-bit-rate=4M` to keep the phone cooler.
+- **Check / fix.** This restarts the adb server, reconnects offline devices and reconnects over the network.
+- **USB tethering.** It flips the switch in the phone's tethering settings for you. It never uses `svc usb setFunctions`,
+  which can leave adb stuck offline.
+- **Status lines.** It shows which links are up (USB tether, Wi-Fi, Bluetooth) and the phone's battery %,
+  temperature (red at 45 °C or more) and data SIM network.
+- **Tray icon.** Use it to open the panel, connect, pick where sound plays or quit. Closing the window hides it to the tray.
+  You can turn on *Start with Windows*, which starts Daelink in the tray.
+- Only one copy runs at a time. Launching it again brings the panel forward and connects.
+
+## Install
+
+1. Download `Daelink-win64.zip` from [Releases](https://github.com/ken-muritu/daelink/releases) and unzip it anywhere.
+2. On the phone, turn on **Developer options → USB debugging**.
+3. Plug in the cable, run `Daelink.exe`, and tap **Allow** on the phone the first time.
+
+The zip contains `Daelink.exe` and the official scrcpy release (with its adb) in a `scrcpy-win64-v*` folder.
+Keep that folder next to the exe. Daelink needs Windows 10 or 11, which already include .NET Framework 4.8.
+
+Settings are saved in `%APPDATA%\Daelink\settings.json`:
+
+```json
+{ "sound": "pc", "title": "Phone" }
+```
+
+`title` is the phone window's name.
+
+## Notes
+
+- After the phone restarts, Wi-Fi control is off until you plug in the cable once.
+- Once Wi-Fi control is on, Android stops answering adb on the cable itself. Daelink then uses the USB-tether address.
+- Unplugging the cable or restarting the phone turns USB tethering off. Click **Turn on USB tethering** to turn it on again.
+
+## Build
+
+Each push is built by GitHub Actions (`.github/workflows/build.yml`), and a `v*` tag publishes a release.
+To build locally with the .NET SDK:
+
+```
+dotnet build Daelink.csproj -c Release -o out
+```
+
+Then put a scrcpy release folder next to `out\Daelink.exe`.
+
+## Licence
+
+Daelink is MIT licensed (see [LICENSE](LICENSE)). scrcpy and adb are Apache-2.0 and ship unmodified (see [NOTICE](NOTICE)).

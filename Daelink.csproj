@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <RootNamespace>Daelink</RootNamespace>
+    <AssemblyName>Daelink</AssemblyName>
+    <ApplicationIcon>assets\daelink.ico</ApplicationIcon>
+    <Version>0.1.0</Version>
+    <Product>Daelink</Product>
+    <Description>Mirror and control an Android phone from Windows (scrcpy + adb).</Description>
+    <Copyright>Copyright (c) 2026 Kennedy Muritu</Copyright>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="System.Management" />
+    <Reference Include="System.Runtime.Serialization" />
+    <EmbeddedResource Include="assets\daelink.ico" LogicalName="daelink.ico" />
+  </ItemGroup>
+</Project>

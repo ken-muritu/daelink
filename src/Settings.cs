@@ -1,0 +1,63 @@
+using System;
+using System.IO;
+using System.Runtime.Serialization;
+using System.Runtime.Serialization.Json;
+using Microsoft.Win32;
+
+namespace Daelink
+{
+    /// <summary>Saved in %APPDATA%\Daelink\settings.json.</summary>
+    [DataContract]
+    sealed class Settings
+    {
+        /// <summary>"pc" (scrcpy forwards the sound) or "phone" (--no-audio).</summary>
+        [DataMember(Name = "sound")] public string Sound = "pc";
+        /// <summary>Title of the phone window.</summary>
+        [DataMember(Name = "title")] public string Title = "Phone";
+
+        static readonly string File_ = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Daelink", "settings.json");
+
+        public static Settings Load()
+        {
+            Settings s = null;
+            try
+            {
+                using (var f = File.OpenRead(File_))
+                    s = (Settings)new DataContractJsonSerializer(typeof(Settings)).ReadObject(f);
+            }
+            catch { }
+            s = s ?? new Settings();
+            // The serializer skips field initialisers, so fill gaps here.
+            if (s.Sound != "phone") s.Sound = "pc";
+            if (string.IsNullOrWhiteSpace(s.Title)) s.Title = "Phone";
+            return s;
+        }
+
+        public void Save()
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(File_));
+            using (var f = File.Create(File_))
+                new DataContractJsonSerializer(typeof(Settings)).WriteObject(f, this);
+        }
+
+        const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+
+        public static bool StartWithWindows
+        {
+            get
+            {
+                using (var k = Registry.CurrentUser.OpenSubKey(RunKey))
+                    return k?.GetValue("Daelink") is string;
+            }
+            set
+            {
+                using (var k = Registry.CurrentUser.CreateSubKey(RunKey))
+                {
+                    if (value) k.SetValue("Daelink", "\"" + System.Windows.Forms.Application.ExecutablePath + "\" --tray");
+                    else k.DeleteValue("Daelink", false);
+                }
+            }
+        }
+    }
+}
