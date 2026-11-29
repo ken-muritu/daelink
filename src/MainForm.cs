@@ -1,5 +1,9 @@
 using System;
+using System.Diagnostics;
 using System.Drawing;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 
@@ -15,7 +19,18 @@ namespace Daelink
         readonly RadioButton rbPc, rbPhone;
         readonly ToolStripMenuItem trayPc, trayPhone;
         readonly Timer refresh = new Timer { Interval = 60000 };
-        bool busy, quitting, connectedOnce;
+        readonly Timer notices = new Timer { Interval = 6000 };
+        bool busy, quitting, connectedOnce, polling;
+        string balloonPkg;
+        DateTime lastHeatWarn = DateTime.MinValue, lastBatteryWarn = DateTime.MinValue;
+
+        const int HotkeyId = 1, WM_HOTKEY = 0x312;
+        [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr h, int id, uint mods, uint key);
+        [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr h, int id);
+        [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int cmd);
+        [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
+        [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+        [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
 
         public MainForm()
         {
@@ -24,19 +39,30 @@ namespace Daelink
 
             Text = "Daelink";
             Icon = Program.AppIcon;
-            ClientSize = new Size(360, 424);
+            ClientSize = new Size(360, 530);
             StartPosition = FormStartPosition.CenterScreen;
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
             Font = new Font("Segoe UI", 10);
             TopMost = true;
 
-            AddButton("Connect by cable", 14, () => phone.ConnectCable());
-            AddButton("Connect by Wi-Fi", 58, () => phone.ConnectWifi());
-            AddButton("Check / fix the connection", 102, phone.Reset);
-            AddButton("Turn on USB tethering", 146, phone.TurnOnUsbTether);
+            AddButton("Connect by cable", 18, 14, 324, () => phone.ConnectCable());
+            AddButton("Connect by Wi-Fi", 18, 56, 324, () => phone.ConnectWifi());
+            AddButton("Check / fix the connection", 18, 98, 324, phone.Reset);
+            AddButton("USB tethering on", 18, 140, 160, phone.TurnOnUsbTether);
+            AddButton("Latest photos", 182, 140, 160, () =>
+            {
+                var dir = phone.GetLatestPhotos();
+                if (dir != null) Process.Start("explorer.exe", "\"" + dir + "\"");
+            });
+            var pair = new Button { Text = "Pair over Wi-Fi...", Location = new Point(18, 182), Size = new Size(160, 38) };
+            pair.Click += (s, e) => PairDialog();
+            Controls.Add(pair);
+            var toggle = new Button { Text = "Show/hide (Ctrl+Alt+P)", Location = new Point(182, 182), Size = new Size(160, 38) };
+            toggle.Click += (s, e) => TogglePhone();
+            Controls.Add(toggle);
 
-            var sound = new GroupBox { Text = "Phone sound plays on", Location = new Point(18, 190), Size = new Size(324, 52) };
+            var sound = new GroupBox { Text = "Phone sound plays on", Location = new Point(18, 226), Size = new Size(324, 52) };
             rbPc = new RadioButton { Text = "This PC", Location = new Point(14, 20), AutoSize = true, Checked = settings.Sound == "pc" };
             rbPhone = new RadioButton { Text = "The phone", Location = new Point(150, 20), AutoSize = true, Checked = settings.Sound == "phone" };
             rbPc.CheckedChanged += (s, e) => { if (rbPc.Checked) SetSound("pc"); };
@@ -44,17 +70,22 @@ namespace Daelink
             sound.Controls.AddRange(new Control[] { rbPc, rbPhone });
             Controls.Add(sound);
 
-            var startup = new CheckBox { Text = "Start with Windows (in the tray)", Location = new Point(18, 250), AutoSize = true, Checked = Settings.StartWithWindows };
-            startup.CheckedChanged += (s, e) =>
+            AddCheck("Phone screen off while mirroring", 286, !settings.KeepPhoneScreenOn, v =>
             {
-                try { Settings.StartWithWindows = startup.Checked; }
+                settings.KeepPhoneScreenOn = !v; SaveSettings();
+                SetStatus(mirror.IsOpen ? "Applies the next time the phone window opens." : "Saved.");
+            });
+            AddCheck("Show phone notifications here", 310, !settings.NoNotifications, v => { settings.NoNotifications = !v; SaveSettings(); });
+            AddCheck("Copy codes (OTP, M-Pesa) to the clipboard", 334, !settings.NoCodeCopy, v => { settings.NoCodeCopy = !v; SaveSettings(); });
+            AddCheck("Start with Windows (in the tray)", 358, Settings.StartWithWindows, v =>
+            {
+                try { Settings.StartWithWindows = v; }
                 catch (Exception ex) { SetStatus("Could not change start-up: " + ex.Message); }
-            };
-            Controls.Add(startup);
+            });
 
-            links = new Label { Location = new Point(18, 280), Size = new Size(324, 22), ForeColor = SystemColors.GrayText };
-            health = new Label { Location = new Point(18, 302), Size = new Size(324, 44), ForeColor = SystemColors.GrayText };
-            status = new Label { Location = new Point(18, 348), Size = new Size(324, 68) };
+            links = new Label { Location = new Point(18, 390), Size = new Size(324, 22), ForeColor = SystemColors.GrayText };
+            health = new Label { Location = new Point(18, 412), Size = new Size(324, 44), ForeColor = SystemColors.GrayText };
+            status = new Label { Location = new Point(18, 458), Size = new Size(324, 64) };
             Controls.AddRange(new Control[] { links, health, status });
 
             trayPc = new ToolStripMenuItem("This PC", null, (s, e) => rbPc.Checked = true);
@@ -62,22 +93,66 @@ namespace Daelink
             var menu = new ContextMenuStrip();
             menu.Items.Add("Open Daelink", null, (s, e) => ShowPanel(false));
             menu.Items.Add("Connect", null, (s, e) => ShowPanel(true));
+            menu.Items.Add("Show/hide phone (Ctrl+Alt+P)", null, (s, e) => TogglePhone());
             menu.Items.Add(new ToolStripMenuItem("Sound plays on", null, trayPc, trayPhone));
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("Quit", null, (s, e) => Quit());
             menu.Opening += (s, e) => { trayPc.Checked = settings.Sound == "pc"; trayPhone.Checked = settings.Sound == "phone"; };
             tray = new NotifyIcon { Icon = Program.AppIcon, Text = "Daelink", ContextMenuStrip = menu, Visible = true };
             tray.MouseClick += (s, e) => { if (e.Button == MouseButtons.Left) ShowPanel(false); };
+            tray.BalloonTipClicked += (s, e) => { var p = balloonPkg; if (p != null) Run(() => phone.OpenApp(p)); };
 
-            refresh.Tick += (s, e) => { if (!busy && Visible) RefreshInfo(); };
+            refresh.Tick += (s, e) => { if (!busy) RefreshInfo(); };
             refresh.Start();
+            notices.Tick += (s, e) => PollNotices();
+            notices.Start();
         }
 
-        void AddButton(string text, int y, Action action)
+        void AddButton(string text, int x, int y, int w, Action action)
         {
-            var b = new Button { Text = text, Location = new Point(18, y), Size = new Size(324, 38) };
+            var b = new Button { Text = text, Location = new Point(x, y), Size = new Size(w, 38) };
             b.Click += (s, e) => Run(action);
             Controls.Add(b);
+        }
+
+        void AddCheck(string text, int y, bool on, Action<bool> changed)
+        {
+            var c = new CheckBox { Text = text, Location = new Point(18, y), AutoSize = true, Checked = on };
+            c.CheckedChanged += (s, e) => changed(c.Checked);
+            Controls.Add(c);
+        }
+
+        void SaveSettings()
+        {
+            try { settings.Save(); } catch (Exception ex) { SetStatus("Could not save the setting: " + ex.Message); }
+        }
+
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            // Ctrl+Alt+P anywhere: show or hide the phone window (MOD_ALT | MOD_CONTROL | MOD_NOREPEAT).
+            RegisterHotKey(Handle, HotkeyId, 0x1 | 0x2 | 0x4000, (uint)Keys.P);
+        }
+
+        protected override void OnHandleDestroyed(EventArgs e)
+        {
+            UnregisterHotKey(Handle, HotkeyId);
+            base.OnHandleDestroyed(e);
+        }
+
+        protected override void WndProc(ref Message m)
+        {
+            if (m.Msg == WM_HOTKEY && (int)m.WParam == HotkeyId) TogglePhone();
+            base.WndProc(ref m);
+        }
+
+        /// <summary>Brings the phone window up, or tucks it away if it is already in front. Connects if it isn't open.</summary>
+        void TogglePhone()
+        {
+            var h = mirror.Window;
+            if (h == IntPtr.Zero) { ShowPanel(true); return; }
+            if (GetForegroundWindow() == h && !IsIconic(h)) ShowWindow(h, 6 /* SW_MINIMIZE */);
+            else { ShowWindow(h, 9 /* SW_RESTORE */); SetForegroundWindow(h); }
         }
 
         /// <summary>Show the panel; when connect is set and no phone window is open, find the phone too.</summary>
@@ -121,6 +196,13 @@ namespace Daelink
             tray.Text = tip.Length > 63 ? tip.Substring(0, 60) + "..." : tip;
         }
 
+        void Toast(string title, string text, string pkg)
+        {
+            balloonPkg = pkg;
+            if (text.Length > 200) text = text.Substring(0, 197) + "...";
+            tray.ShowBalloonTip(6000, title, text == "" ? " " : text, ToolTipIcon.None);
+        }
+
         /// <summary>Runs a blocking phone action off the UI thread, one at a time, then brings the panel back.</summary>
         void Run(Action action)
         {
@@ -157,10 +239,85 @@ namespace Daelink
         void ShowInfo(string l, string h)
         {
             if (l != "") links.Text = l;
-            if (h != "")
+            if (h == "") return;
+            health.Text = h;
+            bool hot = Phone.IsHot(h);
+            health.ForeColor = hot ? Color.Firebrick : SystemColors.GrayText;
+            if (hot && DateTime.Now - lastHeatWarn > TimeSpan.FromMinutes(15))
             {
-                health.Text = h;
-                health.ForeColor = Phone.IsHot(h) ? Color.Firebrick : SystemColors.GrayText;
+                lastHeatWarn = DateTime.Now;
+                var t = Regex.Match(h, @"[\d.]+ °C").Value;
+                Toast("Your phone is hot (" + t + ")", "Turn the phone screen off while mirroring, or take it off the charger for a while.", null);
+            }
+            var b = Regex.Match(h, @"Battery (\d+)%");
+            if (b.Success && int.Parse(b.Groups[1].Value) <= 15 && DateTime.Now - lastBatteryWarn > TimeSpan.FromMinutes(30))
+            {
+                lastBatteryWarn = DateTime.Now;
+                Toast("Phone battery " + b.Groups[1].Value + "%", "Plug the phone in soon.", null);
+            }
+        }
+
+        /// <summary>Every few seconds: new phone notifications become Windows toasts; codes go to the clipboard.</summary>
+        void PollNotices()
+        {
+            if (polling || busy || (settings.NoNotifications && settings.NoCodeCopy)) return;
+            polling = true;
+            Task.Run(() =>
+            {
+                try
+                {
+                    var serial = Adb.AnyReady(mirror.Serial);
+                    return serial == null ? null : Notifier.Poll(serial);
+                }
+                catch { return null; }
+            }).ContinueWith(t => BeginInvoke(new Action(() =>
+            {
+                polling = false;
+                var fresh = t.Result;
+                if (fresh == null) return;
+                foreach (var n in fresh.Take(3))
+                {
+                    var app = Notifier.AppName(n.Package);
+                    if (n.Code != null && !settings.NoCodeCopy)
+                    {
+                        try { Clipboard.SetText(n.Code); } catch { }
+                        Toast((n.CodeKind == "M-Pesa" ? "M-Pesa code " : "Code ") + n.Code + " copied", app + ": " + n.Text, n.Package);
+                    }
+                    else if (!settings.NoNotifications)
+                        Toast(app + (n.Title != "" ? " · " + n.Title : ""), n.Text, n.Package);
+                }
+            })));
+        }
+
+        void PairDialog()
+        {
+            using (var f = new Form
+            {
+                Text = "Pair over Wi-Fi", ClientSize = new Size(360, 250), FormBorderStyle = FormBorderStyle.FixedDialog,
+                StartPosition = FormStartPosition.CenterParent, MaximizeBox = false, MinimizeBox = false, Font = Font, TopMost = true,
+            })
+            {
+                var help = new Label
+                {
+                    Location = new Point(14, 12), Size = new Size(332, 96),
+                    Text = "Phone and PC on the same Wi-Fi. On the phone: Settings › Developer options › Wireless debugging › " +
+                           "Pair device with pairing code. Type what it shows. Android 11 or newer.",
+                };
+                var addr = new TextBox { Location = new Point(14, 128), Width = 332 };
+                var code = new TextBox { Location = new Point(14, 172), Width = 160 };
+                var l1 = new Label { Text = "IP address & port (e.g. 192.168.1.5:37123)", Location = new Point(14, 108), AutoSize = true };
+                var l2 = new Label { Text = "Pairing code", Location = new Point(14, 152), AutoSize = true };
+                var ok = new Button { Text = "Pair", Location = new Point(246, 206), Size = new Size(100, 32), DialogResult = DialogResult.OK };
+                f.Controls.AddRange(new Control[] { help, l1, addr, l2, code, ok });
+                f.AcceptButton = ok;
+                if (f.ShowDialog(this) != DialogResult.OK) return;
+                string a = addr.Text.Trim(), c = code.Text.Trim();
+                if (!Regex.IsMatch(a, @"^[\d.]+:\d+$") || !Regex.IsMatch(c, @"^\d{6}$"))
+                {
+                    SetStatus("Type the IP address:port and the 6-digit code exactly as the phone shows them.");
+                    return;
+                }
+                Run(() => phone.PairWifi(a, c));
             }
         }
 
@@ -168,7 +325,7 @@ namespace Daelink
         {
             if (where == settings.Sound) return;
             settings.Sound = where;
-            try { settings.Save(); } catch (Exception ex) { SetStatus("Could not save the setting: " + ex.Message); }
+            SaveSettings();
             var label = where == "pc" ? "PC" : "phone";
             var serial = mirror.Serial;
             if (mirror.IsOpen && serial != null)
@@ -186,7 +343,7 @@ namespace Daelink
 
         protected override void Dispose(bool disposing)
         {
-            if (disposing) { tray.Dispose(); refresh.Dispose(); }
+            if (disposing) { tray.Dispose(); refresh.Dispose(); notices.Dispose(); }
             base.Dispose(disposing);
         }
     }

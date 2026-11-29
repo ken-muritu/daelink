@@ -21,6 +21,16 @@ It is a small Windows app built on [scrcpy](https://github.com/Genymobile/scrcpy
   temperature (red at 45 °C or more) and data SIM network.
 - **Tray icon.** Use it to open the panel, connect, pick where sound plays or quit. Closing the window hides it to the tray.
   You can turn on *Start with Windows*, which starts Daelink in the tray.
+- **Phone screen off while mirroring.** The phone stays awake with its screen dark: cooler, saves battery, private.
+- **Notifications on the PC.** New phone notifications pop up as Windows notifications; click one to open that app
+  in the phone window. Read over adb, so there is no app to install on the phone. Nothing is stored or sent anywhere.
+- **Codes to the clipboard.** One-time codes (OTP, verification codes) and M-Pesa transaction codes are copied to the
+  PC clipboard the moment they arrive. Turn it off with one tick box.
+- **Ctrl+Alt+P** anywhere shows or hides the phone window.
+- **Latest photos** copies the newest photos and screenshots to `Downloads\Daelink`.
+- **Pair over Wi-Fi** (Android 11+, same Wi-Fi network): pair once with the code from *Wireless debugging*, then connect
+  with no cable, even after the phone restarts.
+- **Heat and battery alerts** when the phone reaches 45 °C or drops to 15%.
 - Only one copy runs at a time. Launching it again brings the panel forward and connects.
 
 ## Install

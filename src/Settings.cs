@@ -14,6 +14,10 @@ namespace Daelink
         [DataMember(Name = "sound")] public string Sound = "pc";
         /// <summary>Title of the phone window.</summary>
         [DataMember(Name = "title")] public string Title = "Phone";
+        // Stored as opt-outs so a missing value (older settings file) means the feature is on.
+        [DataMember(Name = "keepPhoneScreenOn")] public bool KeepPhoneScreenOn;
+        [DataMember(Name = "noNotifications")] public bool NoNotifications;
+        [DataMember(Name = "noCodeCopy")] public bool NoCodeCopy;
 
         static readonly string File_ = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Daelink", "settings.json");

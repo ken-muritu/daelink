@@ -48,6 +48,8 @@ namespace Daelink
             args.Add("--window-title=" + settings.Title);
             args.AddRange(LifeSizeArgs(serial));
             if (settings.Sound == "phone") args.Add("--no-audio");
+            // Phone screen off while mirroring: cooler, saves battery, nobody reads it over your shoulder.
+            if (!settings.KeepPhoneScreenOn) { args.Add("--turn-screen-off"); args.Add("--stay-awake"); }
 
             var log = new List<string>();
             var psi = new ProcessStartInfo(ScrcpyPath, Adb.Quote(args))
@@ -93,6 +95,9 @@ namespace Daelink
             status("Connected; the phone window is opening.");
             return true;
         }
+
+        /// <summary>The scrcpy window handle, or zero.</summary>
+        public IntPtr Window { get { try { if (!IsOpen) return IntPtr.Zero; proc.Refresh(); return proc.MainWindowHandle; } catch { return IntPtr.Zero; } } }
 
         public void Stop()
         {
