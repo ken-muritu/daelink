@@ -16,6 +16,8 @@ namespace Daelink
         readonly Phone phone;
         readonly NotifyIcon tray;
         readonly Label status, links, health;
+        // The panel body sits under the brand header; every control below lives in it.
+        readonly Panel body = new Panel { Location = new Point(0, 64), Size = new Size(360, 530) };
         readonly RadioButton rbPc, rbPhone;
         readonly ToolStripMenuItem trayPc, trayPhone;
         readonly Timer refresh = new Timer { Interval = 60000 };
@@ -39,14 +41,17 @@ namespace Daelink
 
             Text = "Daelink";
             Icon = Program.AppIcon;
-            ClientSize = new Size(360, 530);
+            ClientSize = new Size(360, 594);
+            BackColor = Brand.Ivory;
+            Controls.Add(body);
+            Controls.Add(Brand.Header("Your phone. On your laptop."));
             StartPosition = FormStartPosition.CenterScreen;
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
             Font = new Font("Segoe UI", 10);
             TopMost = true;
 
-            AddButton("Connect by cable", 18, 14, 324, () => phone.ConnectCable());
+            var primary = AddButton("Connect by cable", 18, 14, 324, () => phone.ConnectCable());
             AddButton("Connect by Wi-Fi", 18, 56, 324, () => phone.ConnectWifi());
             AddButton("Check / fix the connection", 18, 98, 324, phone.Reset);
             AddButton("USB tethering on", 18, 140, 160, phone.TurnOnUsbTether);
@@ -57,10 +62,10 @@ namespace Daelink
             });
             var pair = new Button { Text = "Pair over Wi-Fi...", Location = new Point(18, 182), Size = new Size(160, 38) };
             pair.Click += (s, e) => PairDialog();
-            Controls.Add(pair);
+            body.Controls.Add(pair);
             var toggle = new Button { Text = "Show/hide (Ctrl+Alt+P)", Location = new Point(182, 182), Size = new Size(160, 38) };
             toggle.Click += (s, e) => TogglePhone();
-            Controls.Add(toggle);
+            body.Controls.Add(toggle);
 
             var sound = new GroupBox { Text = "Phone sound plays on", Location = new Point(18, 226), Size = new Size(324, 52) };
             rbPc = new RadioButton { Text = "This PC", Location = new Point(14, 20), AutoSize = true, Checked = settings.Sound == "pc" };
@@ -68,7 +73,7 @@ namespace Daelink
             rbPc.CheckedChanged += (s, e) => { if (rbPc.Checked) SetSound("pc"); };
             rbPhone.CheckedChanged += (s, e) => { if (rbPhone.Checked) SetSound("phone"); };
             sound.Controls.AddRange(new Control[] { rbPc, rbPhone });
-            Controls.Add(sound);
+            body.Controls.Add(sound);
 
             AddCheck("Phone screen off while mirroring", 286, !settings.KeepPhoneScreenOn, v =>
             {
@@ -83,10 +88,10 @@ namespace Daelink
                 catch (Exception ex) { SetStatus("Could not change start-up: " + ex.Message); }
             });
 
-            links = new Label { Location = new Point(18, 390), Size = new Size(324, 22), ForeColor = SystemColors.GrayText };
-            health = new Label { Location = new Point(18, 412), Size = new Size(324, 44), ForeColor = SystemColors.GrayText };
+            links = new Label { Location = new Point(18, 390), Size = new Size(324, 22), ForeColor = Brand.Muted };
+            health = new Label { Location = new Point(18, 412), Size = new Size(324, 44), ForeColor = Brand.Muted };
             status = new Label { Location = new Point(18, 458), Size = new Size(324, 64) };
-            Controls.AddRange(new Control[] { links, health, status });
+            body.Controls.AddRange(new Control[] { links, health, status });
 
             trayPc = new ToolStripMenuItem("This PC", null, (s, e) => rbPc.Checked = true);
             trayPhone = new ToolStripMenuItem("The phone", null, (s, e) => rbPhone.Checked = true);
@@ -106,20 +111,24 @@ namespace Daelink
             refresh.Start();
             notices.Tick += (s, e) => PollNotices();
             notices.Start();
+
+            Brand.Apply(body);
+            Brand.Primary(primary);
         }
 
-        void AddButton(string text, int x, int y, int w, Action action)
+        Button AddButton(string text, int x, int y, int w, Action action)
         {
             var b = new Button { Text = text, Location = new Point(x, y), Size = new Size(w, 38) };
             b.Click += (s, e) => Run(action);
-            Controls.Add(b);
+            body.Controls.Add(b);
+            return b;
         }
 
         void AddCheck(string text, int y, bool on, Action<bool> changed)
         {
             var c = new CheckBox { Text = text, Location = new Point(18, y), AutoSize = true, Checked = on };
             c.CheckedChanged += (s, e) => changed(c.Checked);
-            Controls.Add(c);
+            body.Controls.Add(c);
         }
 
         void SaveSettings()
@@ -242,7 +251,7 @@ namespace Daelink
             if (h == "") return;
             health.Text = h;
             bool hot = Phone.IsHot(h);
-            health.ForeColor = hot ? Color.Firebrick : SystemColors.GrayText;
+            health.ForeColor = hot ? Color.Firebrick : Brand.Muted;
             if (hot && DateTime.Now - lastHeatWarn > TimeSpan.FromMinutes(15))
             {
                 lastHeatWarn = DateTime.Now;
@@ -310,6 +319,9 @@ namespace Daelink
                 var ok = new Button { Text = "Pair", Location = new Point(246, 206), Size = new Size(100, 32), DialogResult = DialogResult.OK };
                 f.Controls.AddRange(new Control[] { help, l1, addr, l2, code, ok });
                 f.AcceptButton = ok;
+                f.BackColor = Brand.Ivory;
+                Brand.Apply(f);
+                Brand.Primary(ok);
                 if (f.ShowDialog(this) != DialogResult.OK) return;
                 string a = addr.Text.Trim(), c = code.Text.Trim();
                 if (!Regex.IsMatch(a, @"^[\d.]+:\d+$") || !Regex.IsMatch(c, @"^\d{6}$"))
