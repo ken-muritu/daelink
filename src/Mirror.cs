@@ -39,6 +39,7 @@ namespace Daelink
         public bool Start(string serial)
         {
             if (IsOpen) { status("The phone window is already open."); return true; }
+            if (!Security.Confirm(serial, settings, status)) return false;
             var how = How(serial);
             status("Opening the phone screen over " + how + "...");
             Serial = serial;

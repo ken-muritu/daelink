@@ -18,6 +18,7 @@
   <ItemGroup>
     <Reference Include="System.Management" />
     <Reference Include="System.Runtime.Serialization" />
+    <PackageReference Include="Microsoft.Windows.SDK.Contracts" Version="10.0.22621.2428" />
     <EmbeddedResource Include="assets\daelink.ico" LogicalName="daelink.ico" />
   </ItemGroup>
 </Project>

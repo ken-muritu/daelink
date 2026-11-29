@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+    <application
+        android:label="Daelink"
+        android:icon="@mipmap/ic_launcher"
+        android:allowBackup="false"
+        android:theme="@style/Theme.Daelink">
+        <activity android:name=".MainActivity" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <!-- Started by the Daelink Windows app over adb to confirm a new laptop with the fingerprint. -->
+        <activity android:name=".ConfirmActivity" android:exported="true"
+            android:excludeFromRecents="true" android:launchMode="singleTask"
+            android:theme="@style/Theme.Daelink.Dialog" />
+    </application>
+</manifest>

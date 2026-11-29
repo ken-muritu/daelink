@@ -1,0 +1,17 @@
+<resources>
+    <color name="night">#0D1424</color>
+    <color name="brass">#D9A54C</color>
+    <color name="ivory">#F3EEE6</color>
+    <color name="muted">#98A2B3</color>
+    <style name="Theme.Daelink" parent="Theme.AppCompat.NoActionBar">
+        <item name="android:windowBackground">@color/night</item>
+        <item name="android:statusBarColor">@color/night</item>
+        <item name="android:navigationBarColor">@color/night</item>
+        <item name="colorAccent">@color/brass</item>
+    </style>
+    <style name="Theme.Daelink.Dialog" parent="Theme.AppCompat.NoActionBar">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:backgroundDimEnabled">true</item>
+    </style>
+</resources>

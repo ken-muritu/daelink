@@ -19,7 +19,10 @@ namespace Daelink
         void EnableWifiControl(Device usb)
         {
             foreach (var ip in Net.PhoneIPs()) if (Adb.Connect(ip)) return;
-            status("Turning on Wi-Fi control...");
+            // "adb tcpip" restarts the phone's USB stack, which turns USB tethering off and drops the PC's internet.
+            // Only do it when adbd is not already listening on the port.
+            if (Adb.Shell(usb.Serial, "getprop service.adb.tcp.port").Trim() == Adb.Port.ToString()) return;
+            status("Turning on Wi-Fi control (USB tethering may need turning on again)...");
             Adb.Run("-s", usb.Serial, "tcpip", Adb.Port.ToString());
             Thread.Sleep(3000);
             Adb.RunWait(30000, "-s", usb.Serial, "wait-for-device");

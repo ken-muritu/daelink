@@ -1,0 +1,25 @@
+name: android
+on:
+  push:
+    paths: ["android/**", ".github/workflows/android.yml"]
+    tags: ["v*"]
+  workflow_dispatch:
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "8.10.2" }
+      - name: Build APK
+        run: gradle -p android assembleRelease --no-daemon
+      - name: Rename
+        run: cp android/app/build/outputs/apk/release/app-release.apk Daelink-companion.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: Daelink-companion, path: Daelink-companion.apk }
+      - name: Attach to release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh release upload "${GITHUB_REF_NAME}" Daelink-companion.apk --clobber -R "${{ github.repository }}"
