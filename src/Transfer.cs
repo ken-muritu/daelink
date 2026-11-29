@@ -193,7 +193,7 @@ namespace Daelink
         }
 
         static string Q(string s) => "'" + s.Replace("'", "'\\''") + "'";
-        static string Name(string path) => path.Substring(path.TrimEnd('/').LastIndexOf('/') + 1);
+        static string Leaf(string path) => path.Substring(path.TrimEnd('/').LastIndexOf('/') + 1);
 
         string Pretty(string p)
         {
@@ -227,7 +227,7 @@ namespace Daelink
             {
                 var p = line.TrimEnd('\r').Split(new[] { '|' }, 4);
                 if (p.Length < 4) continue;
-                var name = Name(p[3]);
+                var name = Leaf(p[3]);
                 if (name.StartsWith(".")) continue; // thumbnails, trash and other hidden files
                 bool isDir = p[0] == "directory";
                 if (!isDir && !p[0].StartsWith("regular")) continue;
@@ -238,7 +238,7 @@ namespace Daelink
             }
             phoneList.BeginUpdate();
             foreach (var e in list.OrderByDescending(x => x.Dir).ThenByDescending(x => x.Time))
-                phoneList.Items.Add(new ListViewItem(new[] { Name(e.Path), e.Dir ? "Folder" : Size(e.Size), e.Time.ToString("d MMM yyyy, HH:mm") }, e.Dir ? 0 : 1) { Tag = e });
+                phoneList.Items.Add(new ListViewItem(new[] { Leaf(e.Path), e.Dir ? "Folder" : Bytes(e.Size), e.Time.ToString("d MMM yyyy, HH:mm") }, e.Dir ? 0 : 1) { Tag = e });
             phoneList.EndUpdate();
             int files = list.Count(x => !x.Dir), dirs = list.Count - files;
             Say(list.Count == 0 ? "This folder is empty, or this phone doesn't have it." :
@@ -261,7 +261,7 @@ namespace Daelink
         {
             var t = Ticked();
             pickInfo.Text = t.Count == 0 ? "Nothing ticked yet" :
-                t.Count + " ticked · " + Size(t.Sum(e => e.Size)) + (t.Any(e => e.Dir) ? " + folders" : "");
+                t.Count + " ticked · " + Bytes(t.Sum(e => e.Size)) + (t.Any(e => e.Dir) ? " + folders" : "");
             pullGo.Enabled = t.Count > 0 && !running;
         }
 
@@ -271,14 +271,14 @@ namespace Daelink
             var e = (Entry)phoneList.SelectedItems[0].Tag;
             if (e.Dir) { Browse(e.Path); return; }
             // Preview: copy to a temp folder and open with the laptop's default app.
-            Say("Opening " + Name(e.Path) + "...");
+            Say("Opening " + Leaf(e.Path) + "...");
             Task.Run(() =>
             {
                 var serial = getSerial();
                 if (serial == null) return null;
                 var dir = Path.Combine(Path.GetTempPath(), "Daelink-preview");
                 Directory.CreateDirectory(dir);
-                var f = Path.Combine(dir, Name(e.Path));
+                var f = Path.Combine(dir, Leaf(e.Path));
                 Adb.RunWait(Hours6, "-s", serial, "pull", e.Path, f);
                 return File.Exists(f) ? f : null;
             }).ContinueWith(t => BeginInvoke(new Action(() =>
@@ -306,7 +306,7 @@ namespace Daelink
             var files = new List<string>();
             foreach (var e in picked)
             {
-                var f = Path.Combine(dir, Name(e.Path));
+                var f = Path.Combine(dir, Leaf(e.Path));
                 Adb.RunWait(Hours6, "-s", serial, "pull", "-a", e.Path, f);
                 if (File.Exists(f) && new FileInfo(f).Length == e.Size) files.Add(f);
             }
@@ -343,10 +343,10 @@ namespace Daelink
                 for (int i = 0; i < items.Count && !cancelled; i++)
                 {
                     var e = items[i];
-                    var target = Path.Combine(dest, Name(e.Path));
+                    var target = Path.Combine(dest, Leaf(e.Path));
                     bool already = !e.Dir && File.Exists(target) && new FileInfo(target).Length == e.Size;
                     if (!already) target = UniqueLocal(target);
-                    Say((move ? "Moving " : "Copying ") + (i + 1) + " of " + items.Count + ": " + Name(e.Path) + " (" + Size(e.Size) + ")");
+                    Say((move ? "Moving " : "Copying ") + (i + 1) + " of " + items.Count + ": " + Leaf(e.Path) + " (" + Bytes(e.Size) + ")");
                     if (!already) Adb.RunWait(Hours6, "-s", serial, "pull", "-a", e.Path, target);
                     bool good = e.Dir ? LocalMatches(target, RemoteTotal(serial, e.Path)) : File.Exists(target) && new FileInfo(target).Length == e.Size;
                     if (!good) { failed++; continue; }
@@ -362,7 +362,7 @@ namespace Daelink
                 }
                 var secs = Math.Max(1, (int)clock.Elapsed.TotalSeconds);
                 Say((cancelled ? "Stopped. " : "Done. ") + (move ? "Moved " : "Copied ") + ok + " item" + (ok == 1 ? "" : "s") +
-                    " (" + Size(done) + ") to " + dest + " in " + secs + " s" +
+                    " (" + Bytes(done) + ") to " + dest + " in " + secs + " s" +
                     (skipped > 0 ? "; " + skipped + " were already there" : "") +
                     (failed > 0 ? "; " + failed + " didn't check out and were left on the phone" : "") + ".");
                 if (open && first != null) Process.Start("explorer.exe", "/select,\"" + first + "\"");
@@ -424,7 +424,7 @@ namespace Daelink
         {
             if (pcList.Items.Cast<ListViewItem>().Any(i => ((Local)i.Tag).File == file)) return;
             var l = new Local { File = file, Sub = sub, Size = new FileInfo(file).Length };
-            pcList.Items.Add(new ListViewItem(new[] { (sub == "" ? "" : sub + "/") + Path.GetFileName(file), Size(l.Size), Path.GetDirectoryName(file) }, 1) { Tag = l });
+            pcList.Items.Add(new ListViewItem(new[] { (sub == "" ? "" : sub + "/") + Path.GetFileName(file), Bytes(l.Size), Path.GetDirectoryName(file) }, 1) { Tag = l });
         }
 
         List<Local> Queue() => pcList.Items.Cast<ListViewItem>().Select(i => (Local)i.Tag).ToList();
@@ -433,7 +433,7 @@ namespace Daelink
         {
             var q = Queue();
             pushGo.Enabled = q.Count > 0 && !running;
-            if (!running) Say(q.Count == 0 ? "Add files or folders, or drag them in." : q.Count + " file" + (q.Count == 1 ? "" : "s") + " ready · " + Size(q.Sum(l => l.Size)));
+            if (!running) Say(q.Count == 0 ? "Add files or folders, or drag them in." : q.Count + " file" + (q.Count == 1 ? "" : "s") + " ready · " + Bytes(q.Sum(l => l.Size)));
         }
 
         string PhoneFolder(string text)
@@ -470,7 +470,7 @@ namespace Daelink
                     var target = dir + "/" + Path.GetFileName(l.File);
                     bool already = RemoteSize(serial, target) == l.Size;
                     if (!already) target = UniqueRemote(serial, target);
-                    Say((move ? "Moving " : "Sending ") + (i + 1) + " of " + q.Count + ": " + Path.GetFileName(l.File) + " (" + Size(l.Size) + ")");
+                    Say((move ? "Moving " : "Sending ") + (i + 1) + " of " + q.Count + ": " + Path.GetFileName(l.File) + " (" + Bytes(l.Size) + ")");
                     if (!already) Adb.RunWait(Hours6, "-s", serial, "push", l.File, target);
                     if (RemoteSize(serial, target) != l.Size) { failed++; continue; }
                     if (already) skipped++; else { ok++; Scan(serial, target); }
@@ -490,7 +490,7 @@ namespace Daelink
                         if (sent.Contains((Local)it.Tag)) pcList.Items.Remove(it);
                 }));
                 Say((cancelled ? "Stopped. " : "Done. ") + (move ? "Moved " : "Sent ") + ok + " file" + (ok == 1 ? "" : "s") +
-                    " (" + Size(done) + ") to " + Pretty(folder) + " in " + secs + " s" +
+                    " (" + Bytes(done) + ") to " + Pretty(folder) + " in " + secs + " s" +
                     (skipped > 0 ? "; " + skipped + " were already on the phone" : "") +
                     (failed > 0 ? "; " + failed + " didn't check out and stay in the list" : "") + ".");
             });
@@ -560,7 +560,7 @@ namespace Daelink
             bar.Value = (int)Math.Min(1000, done * 1000 / Math.Max(1, total));
         }
 
-        static string Size(long b)
+        static string Bytes(long b)
         {
             if (b < 1024) return b + " B";
             if (b < 1024 * 1024) return (b / 1024.0).ToString("0") + " KB";
