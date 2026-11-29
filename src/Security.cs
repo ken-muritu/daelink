@@ -26,18 +26,18 @@ namespace Daelink
 
         [DataContract] sealed class Trusted
         {
-            [DataMember(Name = "pub")] public string Pub;
-            [DataMember(Name = "pcs")] public string[] Pcs;
+            [DataMember(Name = "pub")] public string Pub { get; set; }
+            [DataMember(Name = "pcs")] public string[] Pcs { get; set; }
         }
 
         [DataContract] sealed class LinkResult
         {
-            [DataMember(Name = "pc")] public string Pc;
-            [DataMember(Name = "nonce")] public string Nonce;
-            [DataMember(Name = "ok")] public bool Ok;
-            [DataMember(Name = "sig")] public string Sig;
-            [DataMember(Name = "pub")] public string Pub;
-            [DataMember(Name = "error")] public string Error;
+            [DataMember(Name = "pc")] public string Pc { get; set; }
+            [DataMember(Name = "nonce")] public string Nonce { get; set; }
+            [DataMember(Name = "ok")] public bool Ok { get; set; }
+            [DataMember(Name = "sig")] public string Sig { get; set; }
+            [DataMember(Name = "pub")] public string Pub { get; set; }
+            [DataMember(Name = "error")] public string Error { get; set; }
         }
 
         static string pcId;
