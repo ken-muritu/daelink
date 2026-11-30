@@ -27,7 +27,7 @@ namespace Daelink
         const int Hours6 = 6 * 3600 * 1000;
         const int ThumbPx = 96;
         const long ThumbMaxBytes = 40L * 1024 * 1024, PreviewMaxBytes = 80L * 1024 * 1024;
-        const string Prune = "\\( -path '*/Android/data' -o -path '*/Android/obb' -o -name '.*' \\) -prune -o ";
+        const string Prune = "\\( -path '*/Android/data' -o -path '*/Android/obb' -o -path '*/Media/*/Private' -o -name '.*' \\) -prune -o ";
         const string StatFmt = " -exec stat -c '%F|%Y|%s|%n' {} + 2>/dev/null";
 
         static readonly string[][] Places =
@@ -364,6 +364,18 @@ namespace Daelink
             return "Phone" + (p.StartsWith(Root) ? p.Substring(Root.Length) : p).Replace("/", " › ");
         }
 
+        /// <summary>A folder as the place it is in plus the rest, e.g. "WhatsApp images › Sent", for the Folder column.</summary>
+        string Short(string dir)
+        {
+            string best = null; int len = 0;
+            for (int i = 1; i < Places.Length; i++)
+            {
+                var p = PlacePath(i);
+                if (p.Length > len && (dir == p || dir.StartsWith(p + "/"))) { best = Places[i][0]; len = p.Length; }
+            }
+            return best == null ? Pretty(dir) : best + dir.Substring(len).Replace("/", " › ");
+        }
+
         string FromPretty(string text)
         {
             text = text.Trim();
@@ -394,6 +406,7 @@ namespace Daelink
         /// <summary>Shows a folder (or Recent): cached listing at once, then a fresh one from the phone.</summary>
         void OpenDir(string dir)
         {
+            if (view.StartsWith("*search") && !dir.StartsWith("*search") && search.Text.Length > 0) { view = dir; search.Text = ""; }
             view = dir;
             results = dir.StartsWith("*");
             if (!dir.StartsWith("*")) cwd = dir;
@@ -508,7 +521,7 @@ namespace Daelink
             itemByPath.Clear();
             foreach (var e in sorted)
             {
-                var it = new ListViewItem(new[] { Leaf(e.Path), e.Dir ? "Folder" : Bytes(e.Size), e.Time.ToString("d MMM yyyy, HH:mm"), results ? Pretty(ParentDir(e.Path)) : "" })
+                var it = new ListViewItem(new[] { Leaf(e.Path), e.Dir ? "Folder" : Bytes(e.Size), e.Time.ToString("d MMM yyyy, HH:mm"), results ? Short(ParentDir(e.Path)) : "" })
                 { Tag = e, Checked = ticked.Contains(e.Path), ImageKey = large.Images.ContainsKey(ThumbKey(e)) ? ThumbKey(e) : e.Dir ? "dir" : "file" };
                 if (phoneList.View == View.Details) it.ImageIndex = e.Dir ? 0 : 1;
                 phoneList.Items.Add(it);
@@ -520,7 +533,8 @@ namespace Daelink
             phoneList.EndUpdate();
             rendering = false;
             UpdatePick();
-            if (phoneList.View == View.LargeIcon) LoadThumbs(sorted.Where(e => !e.Dir && (Photo.Contains(e.Ext) || Video.Contains(e.Ext))).ToList(), gen);
+            if (previewOn.Checked) { previewTimer.Stop(); previewTimer.Start(); }
+            if (phoneList.View == View.LargeIcon) LoadThumbs(sorted.Where(e => !e.Dir && (Photo.Contains(e.Ext) || Video.Contains(e.Ext))).Take(150).ToList(), gen);
         }
 
         void ApplyView()
@@ -607,7 +621,7 @@ namespace Daelink
                             {
                                 bmp = MakeThumb(tmp, ThumbPx);
                                 try { File.Delete(tmp); } catch { }
-                                if (bmp != null) bmp.Save(file, System.Drawing.Imaging.ImageFormat.Png);
+                                if (bmp != null && e.Path.IndexOf("/Private/", StringComparison.OrdinalIgnoreCase) < 0) bmp.Save(file, System.Drawing.Imaging.ImageFormat.Png);
                             }
                         }
                     }
