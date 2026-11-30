@@ -528,7 +528,7 @@ namespace Daelink
 
         void ApplyPreview()
         {
-            var page = tabs.SelectedTab;
+            var page = tabs.SelectedTab ?? fromTab; // null until the tab control has a handle
             if (preview.Parent != page) page.Controls.Add(preview);
             var list = page == fromTab ? phoneList : pcList;
             preview.Visible = previewOn.Checked;
