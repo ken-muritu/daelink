@@ -130,6 +130,9 @@ namespace Daelink
             StartPosition = FormStartPosition.CenterScreen;
             TopMost = true;
             KeyPreview = true;
+            // Pages must have their real size before controls are added, or right/bottom anchors are measured
+            // from the default 200x100 page and push those controls off screen when the window lays out.
+            fromTab.Size = toTab.Size = new Size(1012, 497);
 
             // ----- Phone to laptop -----
             var backBtn = Btn("←", 8, 8, 32, GoBack); var fwdBtn = Btn("→", 42, 8, 32, GoForward); var upBtn = Btn("↑", 76, 8, 32, GoUp);
