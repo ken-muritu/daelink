@@ -171,7 +171,7 @@ namespace Daelink
             var batt = Adb.Shell(serial, "dumpsys battery");
             var parts = new List<string>();
             var level = Regex.Match(batt, @"level: (\d+)");
-            if (level.Success) parts.Add("Battery " + level.Groups[1].Value + "%");
+            if (level.Success) parts.Add("Battery " + level.Groups[1].Value + "%" + (Regex.IsMatch(batt, @"(AC|USB|Wireless) powered: true") ? " (charging)" : ""));
             var temp = Regex.Match(batt, @"temperature: (\d+)");
             if (temp.Success)
             {

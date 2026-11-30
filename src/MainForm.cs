@@ -15,7 +15,8 @@ namespace Daelink
         readonly Mirror mirror;
         readonly Phone phone;
         readonly NotifyIcon tray;
-        readonly Label status, links, health;
+        readonly Label status;
+        readonly IconRow links, health;
         // The panel body sits under the brand header; every control below lives in it.
         readonly Panel body = new Panel { Location = new Point(0, 64), Size = new Size(360, 530) };
         readonly RadioButton rbPc, rbPhone;
@@ -86,8 +87,8 @@ namespace Daelink
                 catch (Exception ex) { SetStatus("Could not change start-up: " + ex.Message); }
             });
 
-            links = new Label { Location = new Point(18, 390), Size = new Size(324, 22), ForeColor = Brand.Muted };
-            health = new Label { Location = new Point(18, 412), Size = new Size(324, 44), ForeColor = Brand.Muted };
+            links = new IconRow { Location = new Point(18, 388), Size = new Size(324, 24), ForeColor = Brand.Muted };
+            health = new IconRow { Location = new Point(18, 412), Size = new Size(324, 44), ForeColor = Brand.Muted };
             status = new Label { Location = new Point(18, 458), Size = new Size(324, 64) };
             body.Controls.AddRange(new Control[] { links, health, status });
 
