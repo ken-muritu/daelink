@@ -1,0 +1,4 @@
+# Daelink: let the person sitting at this computer talk to an Android phone's debugging (adb) interface.
+# Most desktops already allow this; this rule covers the ones that do not. It matches the adb interface
+# (class ff, subclass 42, protocol 01) on any brand of phone and grants access only to the logged-in seat.
+ACTION=="add|change", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ENV{ID_USB_INTERFACES}=="*:ff4201:*", TAG+="uaccess"

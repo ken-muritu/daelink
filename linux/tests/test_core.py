@@ -1,0 +1,150 @@
+"""Unit tests for the parts of Daelink that need no phone and no display. Run: python3 -m unittest discover -s linux/tests"""
+import base64
+import hashlib
+import os
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+
+from daelink import files_model as fm, net, notifier, p256, settings  # noqa: E402
+
+
+class Notifications(unittest.TestCase):
+    def notice(self, title, text):
+        n = notifier.PhoneNotice("com.example", title, text)
+        notifier.find_code(n)
+        return n
+
+    def test_mpesa_code(self):
+        n = self.notice("MPESA", "SL81ABC2DE Confirmed. Ksh1,250.00 sent to JOHN DOE 0712345678 on 8/12/26")
+        self.assertEqual((n.code, n.code_kind), ("SL81ABC2DE", "M-Pesa"))
+
+    def test_one_time_code(self):
+        n = self.notice("Google", "G-482913 is your verification code.")
+        self.assertEqual((n.code, n.code_kind), ("482913", "Code"))
+
+    def test_amounts_and_phone_numbers_are_not_codes(self):
+        self.assertIsNone(self.notice("Bank", "Your PIN was used to pay 1,250.00 at 0712345678").code)
+        self.assertIsNone(self.notice("Mum", "See you at 1830 then").code)
+
+    def test_parse_dumpsys(self):
+        dump = ("  NotificationRecord(0x0a1b: pkg=com.whatsapp user=UserHandle{0}\n      flags=0x10\n"
+                "        android.title=String (Asha)\n        android.text=String (Your code is 5521)\n"
+                "  NotificationRecord(0x0a1c: pkg=com.whatsapp user=UserHandle{0}\n      flags=0x10\n")
+        got = notifier.parse(dump)
+        self.assertEqual(len(got), 1)
+        self.assertEqual((got[0].package, got[0].title, got[0].text, got[0].code), ("com.whatsapp", "Asha", "Your code is 5521", "5521"))
+
+    def test_app_name(self):
+        self.assertEqual(notifier.app_name("com.whatsapp"), "WhatsApp")
+
+
+class Network(unittest.TestCase):
+    def test_default_gateways(self):
+        routes = ("Iface\tDestination\tGateway \tFlags\tRefCnt\tUse\tMetric\tMask\t\tMTU\tWindow\tIRTT\n"
+                  "usb0\t00000000\t81B2A8C0\t0003\t0\t0\t100\t00000000\t0\t0\t0\n"
+                  "usb0\t00B2A8C0\t00000000\t0001\t0\t0\t100\t00FFFFFF\t0\t0\t0\n"
+                  "wlan0\t00000000\t010A140A\t0003\t0\t0\t600\t00000000\t0\t0\t0\n")
+        self.assertEqual(dict(net.gateways(routes)), {"usb0": ["192.168.178.129"], "wlan0": ["10.20.10.1"]})
+
+    def test_same_network(self):
+        routes = ("Iface\tDestination\tGateway \tFlags\tRefCnt\tUse\tMetric\tMask\t\tMTU\tWindow\tIRTT\n"
+                  "wlan0\t00000000\t010A140A\t0003\t0\t0\t600\t00000000\t0\t0\t0\n"
+                  "wlan0\t0000140A\t00000000\t0001\t0\t0\t600\t0000FFFF\t0\t0\t0\n")
+        self.assertTrue(net.on_link("10.20.210.32", routes))
+        self.assertFalse(net.on_link("10.21.0.5", routes))
+        self.assertFalse(net.on_link("8.8.8.8", routes))  # reachable only through the gateway
+        self.assertFalse(net.on_link("not an address", routes))
+
+    def test_no_routes(self):
+        self.assertEqual(dict(net.gateways("Iface\tDestination\tGateway\n")), {})
+
+
+class SettingsFile(unittest.TestCase):
+    def test_round_trip_and_bad_file(self):
+        with tempfile.TemporaryDirectory() as d:
+            f = os.path.join(d, "sub", "settings.json")
+            s = settings.Settings.load(f)
+            self.assertEqual(s.sound, "pc")
+            s.sound, s.saveTo = "phone", "/tmp/x y"
+            s.save(f)
+            again = settings.Settings.load(f)
+            self.assertEqual((again.sound, again.saveTo), ("phone", "/tmp/x y"))
+            with open(f, "w") as h:
+                h.write("{not json")
+            self.assertEqual(settings.Settings.load(f).sound, "pc")
+
+    def test_desktop_quote(self):
+        self.assertEqual(settings.desktop_quote('/home/a b/$x"y`z\\'), '"/home/a b/\\$x\\"y\\`z\\\\"')
+
+
+class Signature(unittest.TestCase):
+    # A P-256 public key (SubjectPublicKeyInfo) and an ECDSA-SHA256 signature made with OpenSSL.
+    SPKI = base64.b64decode("MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEDR8xEsiBA5B3nB8aeX4Qr7aez7AN+FzRHPZfQ3ZSg/L04yRK+0Ecj7OGK/l6Pe0qOzH7fyslIG//tRm3GjxJfg==")
+    DATA = b"daelink-link-v1|955375319f7c0e164a69f7713b844b96|00112233445566778899aabbccddeeff"
+    SIG = base64.b64decode("MEYCIQCbX3DkYJ6C/rOdM54XqKfJg4J1D8pIY/Eg9s1dBAmG2wIhAK2aW4KeCYmmsX88az/xJbFe/UO3ORNZ6hvtm0hz+nze")
+
+    def test_valid(self):
+        self.assertTrue(p256.verify(self.SPKI, self.DATA, self.SIG))
+
+    def test_tampered(self):
+        self.assertFalse(p256.verify(self.SPKI, self.DATA + b"x", self.SIG))
+        bad = bytearray(self.SIG)
+        bad[-1] ^= 1
+        self.assertFalse(p256.verify(self.SPKI, self.DATA, bytes(bad)))
+        self.assertFalse(p256.verify(self.SPKI, self.DATA, b"\x30\x00"))
+        self.assertFalse(p256.verify(b"junk", self.DATA, self.SIG))
+
+
+class Files(unittest.TestCase):
+    def test_parse_listing(self):
+        out = ("directory|1796000000|4096|/storage/emulated/0/Download/My folder\n"
+               "regular file|1796000100|2048|/storage/emulated/0/Download/a|b.JPG\r\n"
+               "regular empty file|1796000200|0|/storage/emulated/0/Download/empty.txt\n"
+               "regular file|1796000300|10|/storage/emulated/0/Download/.hidden\n"
+               "symbolic link|1796000300|10|/storage/emulated/0/Download/link\n"
+               "garbage line\n")
+        got = fm.parse(out)
+        self.assertEqual([(fm.leaf(e.path), e.dir, e.size, e.ext) for e in got],
+                         [("My folder", True, 0, ""), ("a|b.JPG", False, 2048, ".jpg"), ("empty.txt", False, 0, ".txt")])
+
+    def test_quoting_for_the_phone_shell(self):
+        self.assertEqual(fm.q("it's $HOME"), "'it'\\''s $HOME'")
+        self.assertIn("'/sdcard/a b'", fm.list_command("/sdcard/a b"))
+        cmd = fm.search_command("/storage/emulated/0", "it's", fm.PHOTO)
+        self.assertIn("-iname '*it'\\''s*'", cmd)
+        self.assertIn("-prune", cmd)
+
+    def test_paths_and_sizes(self):
+        self.assertEqual(fm.leaf("/a/b/c.txt"), "c.txt")
+        self.assertEqual(fm.parent_dir("/a/b/c.txt"), "/a/b")
+        self.assertEqual(fm.parent_dir("/a"), "/")
+        self.assertEqual([fm.size_text(n) for n in (5, 2048, 5 * 1048576, 3 * 1073741824)], ["5 B", "2 KB", "5.0 MB", "3.00 GB"])
+        self.assertEqual(fm.plural(1) + "|" + fm.plural(2), "|s")
+
+    def test_local_helpers(self):
+        with tempfile.TemporaryDirectory() as d:
+            os.makedirs(os.path.join(d, "top", "in"))
+            for name, size in (("top/a.bin", 10), ("top/in/b.bin", 20), ("c.bin", 5)):
+                with open(os.path.join(d, name), "wb") as h:
+                    h.write(b"x" * size)
+            got = fm.expand_local([os.path.join(d, "c.bin"), os.path.join(d, "top"), os.path.join(d, "missing")])
+            self.assertEqual(sorted((os.path.basename(f), sub, size) for f, sub, size in got),
+                             [("a.bin", "top", 10), ("b.bin", "top/in", 20), ("c.bin", "", 5)])
+            self.assertTrue(fm.local_matches(os.path.join(d, "top"), (2, 30)))
+            self.assertFalse(fm.local_matches(os.path.join(d, "top"), (2, 31)))
+            self.assertTrue(fm.local_file_ok(os.path.join(d, "c.bin"), 5))
+            self.assertFalse(fm.local_file_ok(os.path.join(d, "c.bin"), 6))
+            self.assertEqual(fm.unique_local(os.path.join(d, "c.bin")), os.path.join(d, "c (2).bin"))
+            self.assertEqual(fm.unique_local(os.path.join(d, "new.bin")), os.path.join(d, "new.bin"))
+
+    def test_thumb_key_changes_with_the_file(self):
+        a, b = fm.Entry("/x/a.jpg", False, 10, 100), fm.Entry("/x/a.jpg", False, 11, 100)
+        self.assertNotEqual(fm.thumb_key(a), fm.thumb_key(b))
+        self.assertEqual(len(fm.thumb_key(a)), 20)
+
+
+if __name__ == "__main__":
+    unittest.main()

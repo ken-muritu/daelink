@@ -41,3 +41,40 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "${{ github.ref_name }}" Daelink-win64.zip --title "Daelink ${{ github.ref_name }}" --generate-notes
+
+  linux:
+    runs-on: ubuntu-latest
+    needs: build
+    env:
+      SCRCPY_VERSION: "5.0.1"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install GTK 4 for Python
+        run: sudo apt-get update && sudo apt-get install -y python3-gi gir1.2-gtk-4.0 desktop-file-utils
+      - name: Unit tests
+        run: python3 -m unittest discover -s linux/tests -v
+      - name: Package with scrcpy
+        run: linux/build.sh "$SCRCPY_VERSION"
+      - name: Check the package
+        run: |
+          set -eu
+          cd linux/dist
+          python3 -m compileall -q Daelink/app
+          find Daelink -name __pycache__ -type d -prune -exec rm -rf {} +
+          test "$(Daelink/daelink --version)" = "Daelink $(grep -oP '(?<=<Version>)[^<]+' ../../Daelink.csproj)"
+          HOME="$PWD/home" XDG_DATA_HOME="$PWD/home/share" Daelink/install.sh
+          desktop-file-validate home/share/applications/tech.daelus.Daelink.desktop
+          test "$(home/.local/bin/daelink --version)" = "$(Daelink/daelink --version)"
+          HOME="$PWD/home" XDG_DATA_HOME="$PWD/home/share" Daelink/uninstall.sh
+          test ! -e home/share/daelink
+          tar -tzf Daelink-linux-x86_64.tar.gz | grep -q '^Daelink/scrcpy-linux-x86_64-v'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Daelink-linux-x86_64
+          path: linux/dist/Daelink-linux-x86_64.tar.gz
+      - name: Add to the release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ github.ref_name }}" linux/dist/Daelink-linux-x86_64.tar.gz --clobber
+

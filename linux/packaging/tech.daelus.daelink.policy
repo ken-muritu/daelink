@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<policyconfig>
+  <vendor>Daelus</vendor>
+  <vendor_url>https://daelus.tech</vendor_url>
+  <action id="tech.daelus.daelink.link">
+    <description>Link a phone to this laptop with Daelink</description>
+    <message>Confirm it is you before Daelink links a new phone</message>
+    <icon_name>tech.daelus.Daelink</icon_name>
+    <defaults>
+      <allow_any>auth_self</allow_any>
+      <allow_inactive>auth_self</allow_inactive>
+      <allow_active>auth_self</allow_active>
+    </defaults>
+  </action>
+</policyconfig>

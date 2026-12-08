@@ -56,6 +56,19 @@ Settings are saved in `%APPDATA%\Daelink\settings.json`:
 
 `title` is the phone window's name.
 
+### Linux
+
+Download `Daelink-linux-x86_64.tar.gz` from [Releases](https://github.com/ken-muritu/daelink/releases), then:
+
+```sh
+tar -xzf Daelink-linux-x86_64.tar.gz
+cd Daelink && ./install.sh
+```
+
+Open **Daelink** from the app menu, or run `daelink`. It works on Ubuntu, Debian, Fedora, Arch, openSUSE and
+other distributions with Python 3 and GTK 4, on Wayland and X11. The download includes the official scrcpy build
+and its adb. See [linux/README.md](linux/README.md) for what it needs and how it differs from the Windows app.
+
 ## Notes
 
 - After the phone restarts, Wi-Fi control is off until you plug in the cable once.
