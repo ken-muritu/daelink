@@ -1,8 +1,8 @@
 # Daelink
 
-Mirror and control an Android phone from a Windows PC in one click. Daelink finds the phone over the cable,
+Mirror and control an Android phone from a Windows or Linux laptop in one click. Daelink finds the phone over the cable,
 the USB-tether network or the phone's Wi-Fi hotspot, and opens its screen at the phone's real-world size.
-It is a small Windows app built on [scrcpy](https://github.com/Genymobile/scrcpy) and adb.
+It is a small app for Windows (.NET) and Linux (Python + GTK 4), built on [scrcpy](https://github.com/Genymobile/scrcpy) and adb.
 
 Site: https://daelink.daelus.co.ke
 
@@ -65,8 +65,8 @@ tar -xzf Daelink-linux-x86_64.tar.gz
 cd Daelink && ./install.sh
 ```
 
-Open **Daelink** from the app menu, or run `daelink`. It works on Ubuntu, Debian, Fedora, Arch, openSUSE and
-other distributions with Python 3 and GTK 4, on Wayland and X11. The download includes the official scrcpy build
+Open **Daelink** from the app menu, or run `daelink`. It is made for Ubuntu, Debian, Fedora, Arch, openSUSE and
+other distributions with Python 3 and GTK 4, on Wayland and X11, and has been tested on Ubuntu so far. The download includes the official scrcpy build
 and its adb. See [linux/README.md](linux/README.md) for what it needs and how it differs from the Windows app.
 
 ## Notes

@@ -8,7 +8,7 @@
 
 <section class="sec ivory"><div class="wrap prose">
   <h2>Connecting</h2>
-  <p>Daelink tries each way to reach the phone in turn: the <b>cable</b>, the <b>USB tethering</b> network, the phone's <b>hotspot</b>, then <b>Wi-Fi pairing</b>. While the cable is in, it switches the phone to network mode so you can unplug and stay linked.</p>
+  <p>Daelink tries each way to reach the phone in turn: the <b>cable</b>, the <b>USB tethering</b> network, the phone's <b>hotspot</b>, then <b>Wi-Fi pairing</b>. On Linux it also finds the phone when both are on the same Wi-Fi network, after one connection by cable. While the cable is in, it switches the phone to network mode so you can unplug and stay linked.</p>
   <ul>
     <li><b>Connect by cable</b> and <b>Connect by Wi-Fi</b> force one route.</li>
     <li><b>Check / fix the connection</b> restarts adb and reconnects everything it can find.</li>
@@ -25,28 +25,38 @@
   <p>After that, Daelink finds the phone on the network by itself, even after the phone restarts.</p>
 
   <h2>Notifications and codes</h2>
-  <p>New phone notifications show up as Windows notifications. Click one to open that app in the phone window. One-time codes and M-Pesa transaction codes are also copied to the clipboard. Both can be turned off with a tick box in the panel.</p>
+  <p>New phone notifications show up as notifications on the laptop. Click one to open that app in the phone window. One-time codes and M-Pesa transaction codes are also copied to the clipboard. Both can be turned off with a tick box in the panel.</p>
 
   <h2>Transfer files</h2>
   <p>Click <b>Transfer files</b> in the panel or the tray menu.</p>
   <ul>
     <li><b>From phone to laptop:</b> pick a place (Camera, Screenshots, Downloads, Documents, WhatsApp, Recordings, the SD card or all of the phone's storage). Double-click folders to go in, and double-click a file for a quick preview. Tick files or whole folders, or use <b>Newest 10</b>. Choose the laptop folder, then <b>Copy</b> or <b>Move</b>. You can also drag files from the list straight into Explorer, an email or a chat.</li>
     <li><b>From laptop to phone:</b> add files or folders, or drop them anywhere on the Daelink panel. Pick a phone folder or type one, such as <code>Documents/School</code>, then send. Photos and videos show up in the phone's Gallery.</li>
-    <li><b>Move is safe:</b> Daelink checks each copy's size first. Only then does it delete the phone original, or send the laptop original to the Recycle Bin. A file that doesn't check out stays where it was.</li>
+    <li><b>Move is safe:</b> Daelink checks each copy's size first. Only then does it delete the phone original, or send the laptop original to the Recycle Bin (the Trash on Linux). A file that doesn't check out stays where it was.</li>
     <li>A file that is already there with the same size is skipped. A different file with the same name is saved as <i>name (2)</i>.</li>
     <li><b>Find things fast:</b> typing in the search box filters the folder as you type. Press <b>Enter</b> to search every subfolder, or tick <b>Whole phone</b> to search the phone and SD card. Use the type filter for Photos, Videos, Audio, Documents or APKs. <b>Recent</b> shows the newest files from the last three weeks, wherever they are.</li>
     <li><b>Preview pane</b> (Alt+P): photos, video frames, PDFs and text files show on the right as you select them. <b>Thumbnails</b> view shows pictures and videos as tiles, kept on the laptop so a folder opens instantly next time.</li>
-    <li><b>Like File Explorer:</b> back, forward and up (Alt+arrows, Backspace), an address bar you can type in, sorting by any column, <b>F2</b> to rename, <b>Del</b> to delete, <b>Ctrl+Shift+N</b> for a new folder, <b>Ctrl+C</b> to copy phone files and paste them anywhere, and <b>Ctrl+V</b> on the laptop tab to queue files you copied.</li>
+    <li><b>Like a file manager:</b> back, forward and up (Alt+arrows, Backspace), an address bar you can type in, sorting by any column, <b>F2</b> to rename, <b>Del</b> to delete, <b>Ctrl+Shift+N</b> for a new folder, <b>Ctrl+C</b> to copy phone files and paste them anywhere, and <b>Ctrl+V</b> on the laptop tab to queue files you copied.</li>
   </ul>
   <h2>Shortcuts and tray</h2>
   <ul>
-    <li><code>Ctrl+Alt+P</code> shows or hides the phone window from anywhere.</li>
+    <li><code>Ctrl+Alt+P</code> shows or hides the phone window from anywhere. On Linux the desktop asks you to approve the key the first time.</li>
     <li>Closing the panel hides it in the tray. Right-click the tray icon to connect, switch where sound plays or quit.</li>
-    <li>Tick <b>Start with Windows</b> to have Daelink waiting in the tray after sign-in.</li>
+    <li>Tick <b>Start with Windows</b> (<b>Start when I log in</b> on Linux) to have Daelink waiting in the tray after sign-in.</li>
   </ul>
 
   <h2>Settings file</h2>
-  <p>Settings live in <code>%APPDATA%\Daelink\settings.json</code>. <code>title</code> is the phone window's name and <code>sound</code> is <code>pc</code> or <code>phone</code>.</p>
+  <p>Settings live in <code>%APPDATA%\Daelink\settings.json</code> on Windows and <code>~/.config/Daelink/settings.json</code> on Linux. <code>title</code> is the phone window's name and <code>sound</code> is <code>pc</code> or <code>phone</code>.</p>
+
+  <h2>On Linux</h2>
+  <p>Daelink for Linux does the same things with the same phone app. It is made for desktops with Python 3 and GTK 4 (Ubuntu, Debian, Fedora, Arch, openSUSE and others), on Wayland and X11, and has been tested on Ubuntu so far. A few things work differently:</p>
+  <ul>
+    <li><b>Show/hide key:</b> where the desktop does not let apps ask for a global key, add a keyboard shortcut in your system settings that runs <code>daelink --toggle</code>.</li>
+    <li><b>Hiding the phone window</b> closes it and opens it again when shown. The phone is not touched either way.</li>
+    <li><b>Tray icon:</b> shown where the desktop has a tray (on GNOME, with the AppIndicator extension that Ubuntu ships). Without one, closing the panel minimises it.</li>
+    <li><b>Codes on Wayland:</b> install <code>wl-clipboard</code> so codes are copied while another window is in front. Without it the notification has a Copy button.</li>
+  </ul>
+  <p>The full notes are in the <a href="https://github.com/ken-muritu/daelink/blob/main/linux/README.md">Linux readme</a>.</p>
 
   <h2>Fixes</h2>
   <h3>The phone says "unauthorised"</h3>
@@ -59,5 +69,5 @@
   <p>Daelink already streams at a light setting and turns the phone's screen off while mirroring. Take the phone out of its case and off soft surfaces while charging.</p>
 
   <h2>Build it yourself</h2>
-  <p>Daelink is a small .NET Framework 4.8 app. Run <code>dotnet build Daelink.csproj -c Release</code> and put a scrcpy release folder next to the exe. The source is on <a href="https://github.com/ken-muritu/daelink">GitHub</a>.</p>
+  <p>On Windows, Daelink is a small .NET Framework 4.8 app. Run <code>dotnet build Daelink.csproj -c Release</code> and put a scrcpy release folder next to the exe. On Linux it is Python with GTK 4: run <code>linux/build.sh</code>, then <code>linux/dist/Daelink/daelink</code>. The source is on <a href="https://github.com/ken-muritu/daelink">GitHub</a>.</p>
 </div></section>
