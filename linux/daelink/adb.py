@@ -1,0 +1,69 @@
+"""Runs scrcpy's bundled adb so the client and server versions always match."""
+import os
+import subprocess
+
+PORT = 5555
+path = None  # set by the launcher
+
+
+class Device:
+    def __init__(self, serial, state):
+        self.serial, self.state = serial, state
+
+    @property
+    def wifi(self):
+        return ":" in self.serial
+
+    @property
+    def ready(self):
+        return self.state == "device"
+
+
+def run_wait(timeout_ms, *args):
+    """adb output (stdout + stderr, trimmed); "" when it times out, like the Windows app."""
+    try:
+        p = subprocess.Popen([path, *args], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                             stdin=subprocess.DEVNULL, cwd=os.path.dirname(path), start_new_session=True)
+    except OSError:
+        return ""
+    try:
+        out, err = p.communicate(timeout=timeout_ms / 1000)
+    except subprocess.TimeoutExpired:
+        p.kill()
+        # "adb start-server" leaves a daemon that can hold the pipes open; don't wait for it.
+        try:
+            p.communicate(timeout=2)
+        except subprocess.TimeoutExpired:
+            pass
+        return ""
+    return (out.decode("utf-8", "replace") + err.decode("utf-8", "replace")).strip()
+
+
+def run(*args):
+    return run_wait(20000, *args)
+
+
+def devices():
+    out = []
+    for line in run("devices").split("\n"):
+        line = line.strip()
+        if "\t" in line:
+            serial, state = line.split("\t", 1)
+            out.append(Device(serial.strip(), state.strip()))
+    return out
+
+
+def connect(ip):
+    return "connected to" in run("connect", "%s:%d" % (ip, PORT))
+
+
+def shell(serial, command):
+    return run("-s", serial, "shell", command)
+
+
+def any_ready(preferred=None):
+    """Any device adb can talk to, preferring the one already mirrored."""
+    ready = [d for d in devices() if d.ready]
+    if preferred is not None and any(d.serial == preferred for d in ready):
+        return preferred
+    return ready[0].serial if ready else None

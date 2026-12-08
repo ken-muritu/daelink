@@ -1,0 +1,685 @@
+"""The Daelink panel, tray icon and application."""
+import os
+import re
+import shutil
+import sys
+import threading
+import time
+
+import gi
+
+gi.require_version("Gtk", "4.0")
+gi.require_version("Gdk", "4.0")
+gi.require_version("GdkPixbuf", "2.0")
+from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk  # noqa: E402
+
+from . import APP_ID, __version__, adb, desktop, mirror as mirror_mod, net, notifier, settings as settings_mod  # noqa: E402
+from .mirror import Mirror  # noqa: E402
+from .phone import Phone  # noqa: E402
+from .tray import Item, Tray  # noqa: E402
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # the folder holding the daelink package
+
+CSS = """
+window.daelink { background: #F6F2EB; color: #0D1424; }
+.dl-header { background: #0D1424; padding: 12px 18px; }
+.dl-title { color: #F6F2EB; font-weight: 600; font-size: 16px; }
+.dl-tag { color: #D9A54C; font-size: 11px; }
+.daelink button { background: #F6F2EB; color: #1C2B4A; border: 1px solid #1C2B4A; border-radius: 4px;
+  font-weight: 600; box-shadow: none; text-shadow: none; min-height: 30px; }
+.daelink button:hover { background: #E8DFD0; }
+.daelink button:active { background: #E7BE74; }
+.daelink button:disabled { color: #9aa3b2; border-color: #B4BBC6; }
+.daelink button.dl-primary { background: #D9A54C; color: #0D1424; border-color: #D9A54C; }
+.daelink button.dl-primary:hover { background: #E7BE74; }
+.daelink button.dl-primary:disabled { background: #E8DFD0; border-color: #E8DFD0; color: #5B667A; }
+.daelink checkbutton, .daelink label { color: #0D1424; }
+.daelink .dl-muted { color: #5B667A; }
+.daelink .dl-off { color: #B4BBC6; }
+.daelink .dl-on { color: #1C2B4A; }
+.daelink .dl-hot { color: #B22222; }
+.daelink .dl-group { color: #1C2B4A; font-weight: 600; }
+.daelink .dl-hint { color: #5B667A; font-size: 11px; }
+.daelink entry, .daelink textview { background: white; color: #0D1424; }
+.daelink frame.dl-box { border: 1px solid #B4BBC6; border-radius: 4px; padding: 6px 10px; }
+"""
+
+
+def find_tools():
+    """(scrcpy, adb): the bundled pair beside the app, else a matching pair from the system. None when missing."""
+    dirs = []
+    if os.environ.get("DAELINK_SCRCPY_DIR"):
+        dirs.append(os.environ["DAELINK_SCRCPY_DIR"])
+    for base in (ROOT, os.path.dirname(ROOT)):
+        try:
+            dirs += sorted((os.path.join(base, d) for d in os.listdir(base) if d.startswith("scrcpy-linux")), reverse=True)
+        except OSError:
+            pass
+    for d in dirs:
+        s, a = os.path.join(d, "scrcpy"), os.path.join(d, "adb")
+        if os.access(s, os.X_OK) and os.access(a, os.X_OK):
+            return s, a
+    s, a = shutil.which("scrcpy"), shutil.which("adb")
+    return (s, a) if s and a else None
+
+
+def find_icon():
+    for p in (os.path.join(os.path.dirname(ROOT), "daelink.png"), os.path.join(os.path.dirname(ROOT), "assets", "daelink.png")):
+        if os.path.isfile(p):
+            return p
+    return None
+
+
+def icon_pixmaps(path, sizes=(22, 32, 48)):
+    """The app icon as StatusNotifierItem pixmaps: (width, height, ARGB32 bytes in network order)."""
+    out = []
+    if not path:
+        return out
+    for size in sizes:
+        try:
+            pb = GdkPixbuf.Pixbuf.new_from_file_at_scale(path, size, size, True)
+        except GLib.Error:
+            continue
+        if not pb.get_has_alpha():
+            pb = pb.add_alpha(False, 0, 0, 0)
+        w, h, stride, px = pb.get_width(), pb.get_height(), pb.get_rowstride(), pb.get_pixels()
+        argb = bytearray(w * h * 4)
+        for y in range(h):
+            row = px[y * stride:y * stride + w * 4]
+            argb[y * w * 4 + 0:(y + 1) * w * 4:4] = row[3::4]
+            argb[y * w * 4 + 1:(y + 1) * w * 4:4] = row[0::4]
+            argb[y * w * 4 + 2:(y + 1) * w * 4:4] = row[1::4]
+            argb[y * w * 4 + 3:(y + 1) * w * 4:4] = row[2::4]
+        out.append((w, h, bytes(argb)))
+    return out
+
+
+def launcher_path():
+    """The command that starts Daelink (used for the autostart entry)."""
+    for p in (os.environ.get("DAELINK_LAUNCHER"), os.path.join(ROOT, "daelink"),
+              os.path.join(os.path.dirname(ROOT), "daelink")):
+        if p and os.path.isfile(p):
+            return os.path.abspath(p)
+    return os.path.abspath(sys.argv[0])
+
+
+class StatusRow(Gtk.Box):
+    """One status line made of (icon, text, style) parts, e.g. tether / Wi-Fi / Bluetooth or battery / heat / data."""
+    def __init__(self):
+        super().__init__(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        self.theme = Gtk.IconTheme.get_for_display(Gdk.Display.get_default())
+
+    def show_parts(self, parts):
+        child = self.get_first_child()
+        while child is not None:
+            nxt = child.get_next_sibling()
+            self.remove(child)
+            child = nxt
+        for icons, text, style in parts:
+            box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4)
+            name = next((i for i in icons if self.theme.has_icon(i)), None)
+            if name is not None:
+                img = Gtk.Image.new_from_icon_name(name)
+                img.set_pixel_size(16)
+                img.add_css_class(style)
+                box.append(img)
+            lab = Gtk.Label(label=text, xalign=0)
+            lab.add_css_class(style)
+            lab.set_ellipsize(3)
+            box.append(lab)
+            self.append(box)
+
+
+def battery_icons(level, charging):
+    step = min(100, max(0, int(round(level / 10.0)) * 10))
+    return ["battery-level-%d%s-symbolic" % (step, "-charging" if charging else ""),
+            "battery-good-charging-symbolic" if charging else "battery-good-symbolic", "battery-symbolic"]
+
+
+def link_parts(text):
+    icons = {"USB tether": ["network-wired-symbolic", "drive-removable-media-usb-symbolic"],
+             "Wi-Fi": ["network-wireless-symbolic", "network-wireless-signal-excellent-symbolic"],
+             "Bluetooth": ["bluetooth-active-symbolic", "bluetooth-symbolic"]}
+    return [(icons[m.group(1)], "Tether" if m.group(1) == "USB tether" else m.group(1),
+             "dl-on" if m.group(2) == "on" else "dl-off")
+            for m in re.finditer(r"(USB tether|Wi-Fi|Bluetooth): (on|off)", text)]
+
+
+def health_parts(text):
+    parts = []
+    for part in text.split(" · "):
+        if not part:
+            continue
+        b = re.match(r"Battery (\d+)%", part)
+        if b:
+            parts.append((battery_icons(int(b.group(1)), "charging" in part), b.group(1) + "%", "dl-muted"))
+        elif "°C" in part:
+            hot = "(hot)" in part
+            parts.append((["temperature-symbolic", "sensors-temperature-symbolic"], part.replace(" (hot)", ""),
+                          "dl-hot" if hot else "dl-muted"))
+        elif part.startswith("Data: "):
+            parts.append((["network-cellular-signal-excellent-symbolic", "network-cellular-symbolic"], part[6:], "dl-muted"))
+        else:
+            parts.append((["phone-symbolic", "smartphone-symbolic"], part, "dl-muted"))
+    return parts
+
+
+class Panel(Gtk.ApplicationWindow):
+    def __init__(self, app):
+        super().__init__(application=app, title="Daelink")
+        self.app = app
+        self.settings = settings_mod.Settings.load()
+        self.mirror = Mirror(self.settings, self.set_status, lambda: self.per_mm)
+        self.mirror.on_exit = lambda: GLib.idle_add(self._mirror_closed)
+        self.phone = Phone(self.mirror, self.set_status)
+        self.per_mm = None
+        self.busy = self.quitting = self.connected_once = self.polling = False
+        self.last_heat_warn = self.last_battery_warn = 0.0
+        self.transfer = None
+        self.pending_copy = None
+        self.buttons = []
+        self.hotkey_text = ""  # set once the desktop confirms the global key
+
+        self.add_css_class("daelink")
+        self.set_resizable(False)
+        self.set_default_size(360, -1)
+        self.set_icon_name(APP_ID)
+
+        outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        self.set_child(outer)
+        header = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        header.add_css_class("dl-header")
+        icon = find_icon()
+        if icon:
+            img = Gtk.Image.new_from_file(icon)
+            img.set_pixel_size(36)
+            header.append(img)
+        titles = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, valign=Gtk.Align.CENTER)
+        t = Gtk.Label(label="Daelink", xalign=0)
+        t.add_css_class("dl-title")
+        tag = Gtk.Label(label="Your phone. On your laptop.", xalign=0)
+        tag.add_css_class("dl-tag")
+        titles.append(t)
+        titles.append(tag)
+        header.append(titles)
+        outer.append(header)
+
+        body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        for side in ("top", "bottom", "start", "end"):
+            getattr(body, "set_margin_" + side)(14 if side in ("top", "bottom") else 18)
+        outer.append(body)
+
+        primary = self._button("Connect by cable", lambda: self.run(self.phone.connect_cable))
+        primary.add_css_class("dl-primary")
+        body.append(primary)
+        body.append(self._button("Connect by Wi-Fi", lambda: self.run(self.phone.connect_wifi)))
+        body.append(self._button("Check / fix the connection", lambda: self.run(self.phone.reset)))
+        row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6, homogeneous=True)
+        row.append(self._button("USB tethering on", lambda: self.run(self.phone.turn_on_usb_tether)))
+        row.append(self._button("Transfer files...", lambda: self.open_transfer(None), blocks=False))
+        body.append(row)
+        row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6, homogeneous=True)
+        row.append(self._button("Pair over Wi-Fi...", self.pair_dialog, blocks=False))
+        self.toggle_button = self._button("Show/hide phone", lambda: self.toggle_phone(True), blocks=False)
+        row.append(self.toggle_button)
+        body.append(row)
+
+        box = Gtk.Frame()
+        box.add_css_class("dl-box")
+        inner = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        lab = Gtk.Label(label="Phone sound plays on", xalign=0)
+        lab.add_css_class("dl-group")
+        inner.append(lab)
+        radios = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=24)
+        self.rb_pc = Gtk.CheckButton(label="This PC")
+        self.rb_phone = Gtk.CheckButton(label="The phone", group=self.rb_pc)
+        (self.rb_pc if self.settings.sound == "pc" else self.rb_phone).set_active(True)
+        self.rb_pc.connect("toggled", lambda b: b.get_active() and self.set_sound("pc"))
+        self.rb_phone.connect("toggled", lambda b: b.get_active() and self.set_sound("phone"))
+        radios.append(self.rb_pc)
+        radios.append(self.rb_phone)
+        inner.append(radios)
+        box.set_child(inner)
+        body.append(box)
+
+        def screen_off(v):
+            self.settings.keepPhoneScreenOn = not v
+            self.save_settings()
+            self.set_status("Applies the next time the phone window opens." if self.mirror.is_open else "Saved.")
+
+        def start_up(v):
+            try:
+                settings_mod.set_autostart(v, launcher_path())
+            except OSError as ex:
+                self.set_status("Could not change start-up: " + str(ex))
+
+        body.append(self._check("Phone screen off while mirroring", not self.settings.keepPhoneScreenOn, screen_off))
+        body.append(self._check("Show phone notifications here", not self.settings.noNotifications,
+                                lambda v: (setattr(self.settings, "noNotifications", not v), self.save_settings())))
+        body.append(self._check("Copy codes (OTP, M-Pesa) to the clipboard", not self.settings.noCodeCopy,
+                                lambda v: (setattr(self.settings, "noCodeCopy", not v), self.save_settings())))
+        body.append(self._check("Start when I log in (in the tray)", settings_mod.autostart_enabled(), start_up))
+
+        self.links = StatusRow()
+        self.health = StatusRow()
+        self.status = Gtk.Label(xalign=0, yalign=0, wrap=True)
+        self.status.set_size_request(324, 64)
+        self.status.set_max_width_chars(42)
+        body.append(self.links)
+        body.append(self.health)
+        body.append(self.status)
+
+        drop = Gtk.DropTarget.new(Gdk.FileList, Gdk.DragAction.COPY)
+        drop.connect("drop", self._dropped)
+        self.add_controller(drop)
+        self.connect("close-request", self._close_request)
+        self.connect("notify::is-active", self._active_changed)
+
+        GLib.timeout_add_seconds(60, self._refresh_tick)
+        GLib.timeout_add_seconds(6, self._notice_tick)
+
+    # ----- widgets -----
+
+    def _button(self, text, action, blocks=True):
+        b = Gtk.Button(label=text)
+        b.connect("clicked", lambda _b: action())
+        if blocks:
+            self.buttons.append(b)
+        return b
+
+    def _check(self, text, on, changed):
+        c = Gtk.CheckButton(label=text, active=on)
+        c.connect("toggled", lambda b: changed(b.get_active()))
+        return c
+
+    def save_settings(self):
+        try:
+            self.settings.save()
+        except OSError as ex:
+            self.set_status("Could not save the setting: " + str(ex))
+
+    def set_hotkey_text(self, text):
+        self.hotkey_text = text
+        self.toggle_button.set_label("Show/hide (%s)" % text if text else "Show/hide phone")
+
+    # ----- status -----
+
+    def set_status(self, text):
+        """Safe from any thread."""
+        GLib.idle_add(self._set_status, text)
+
+    def _set_status(self, text):
+        if os.environ.get("DAELINK_DEBUG"):
+            print("status: " + text, file=sys.stderr, flush=True)
+        self.status.set_label(text)
+        tip = "Daelink: " + text
+        self.app.tray.set_tooltip(tip if len(tip) <= 63 else tip[:60] + "...")
+        return False
+
+    def _update_per_mm(self):
+        """Window units per millimetre of the screen this panel is on (for the life-size phone window)."""
+        display = Gdk.Display.get_default()
+        mon = None
+        surface = self.get_surface()
+        if surface is not None:
+            mon = display.get_monitor_at_surface(surface)
+        if mon is None:
+            mons = display.get_monitors()
+            mon = mons.get_item(0) if mons.get_n_items() else None
+        self.per_mm = None
+        if mon is not None:
+            g, mm_w, mm_h = mon.get_geometry(), mon.get_width_mm(), mon.get_height_mm()
+            if mm_w > 0 and mm_h > 0 and g.width > 0 and g.height > 0:
+                # One scale for both directions (screen pixels are square; the reported millimetres are rounded),
+                # measured along the diagonal, so the phone window keeps the phone's proportions.
+                s = (g.width ** 2 + g.height ** 2) ** 0.5 / (mm_w ** 2 + mm_h ** 2) ** 0.5
+                self.per_mm = (s, s)
+
+    # ----- running phone actions -----
+
+    def run(self, action):
+        """Runs a blocking phone action off the UI thread, one at a time."""
+        if self.busy:
+            self.set_status("Still working on the last step...")
+            return
+        self.busy = True
+        self._update_per_mm()
+        self.set_cursor(Gdk.Cursor.new_from_name("progress", None))
+        for b in self.buttons:
+            b.set_sensitive(False)
+
+        def work():
+            try:
+                action()
+            except Exception as ex:  # noqa: BLE001 - report anything, like the Windows app
+                self.set_status("Something went wrong: " + str(ex))
+            l = h = ""
+            try:
+                l, h = net.links(), self.phone.health()
+            except Exception:  # noqa: BLE001
+                pass
+            GLib.idle_add(done, l, h)
+
+        def done(l, h):
+            self.busy = False
+            self.set_cursor(None)
+            for b in self.buttons:
+                b.set_sensitive(True)
+            self.show_info(l, h)
+            return False
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def refresh_info(self):
+        def work():
+            try:
+                l, h = net.links(), self.phone.health()
+            except Exception:  # noqa: BLE001
+                l = h = ""
+            GLib.idle_add(lambda: self.show_info(l, h) and False)
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def _refresh_tick(self):
+        if not self.busy and not self.quitting:
+            self.refresh_info()
+        return not self.quitting
+
+    def _mirror_closed(self):
+        if not self.busy and not self.quitting:
+            self.refresh_info()
+        return False
+
+    def show_info(self, l, h):
+        if l:
+            self.links.show_parts(link_parts(l))
+        if not h:
+            return
+        self.health.show_parts(health_parts(h))
+        now = time.monotonic()
+        if Phone.is_hot(h) and (self.last_heat_warn == 0 or now - self.last_heat_warn > 15 * 60):
+            self.last_heat_warn = now
+            t = re.search(r"[\d.]+ °C", h)
+            self.app.notes.show("Your phone is hot (%s)" % (t.group(0) if t else ""),
+                                "Turn the phone screen off while mirroring, or take it off the charger for a while.")
+        b = re.search(r"Battery (\d+)%", h)
+        if b and int(b.group(1)) <= 15 and (self.last_battery_warn == 0 or now - self.last_battery_warn > 30 * 60):
+            self.last_battery_warn = now
+            self.app.notes.show("Phone battery %s%%" % b.group(1), "Plug the phone in soon.")
+
+    # ----- notifications from the phone -----
+
+    def _notice_tick(self):
+        if self.quitting:
+            return False
+        if self.polling or self.busy or (self.settings.noNotifications and self.settings.noCodeCopy):
+            return True
+        self.polling = True
+
+        def work():
+            fresh = None
+            try:
+                serial = adb.any_ready(self.mirror.serial)
+                if serial is not None:
+                    fresh = notifier.poll(serial)
+            except Exception:  # noqa: BLE001
+                fresh = None
+            GLib.idle_add(done, fresh)
+
+        def done(fresh):
+            self.polling = False
+            for n in (fresh or [])[:3]:
+                app_name = notifier.app_name(n.package)
+                if n.code is not None and not self.settings.noCodeCopy:
+                    kind = "M-Pesa code " if n.code_kind == "M-Pesa" else "Code "
+                    if desktop.copy_text(n.code, self.is_active()):
+                        self.app.notes.show(kind + n.code + " copied", app_name + ": " + n.text, ("app", n.package))
+                    else:
+                        self.app.notes.show(kind + n.code + " · click to copy", app_name + ": " + n.text,
+                                            ("copy", n.code), "Copy")
+                elif not self.settings.noNotifications:
+                    self.app.notes.show(app_name + (" · " + n.title if n.title else ""), n.text, ("app", n.package))
+            return False
+
+        threading.Thread(target=work, daemon=True).start()
+        return True
+
+    def notice_clicked(self, tag):
+        if tag[0] == "app":
+            pkg = tag[1]
+            threading.Thread(target=lambda: self.phone.open_app(pkg), daemon=True).start()
+        elif tag[0] == "copy":
+            # Wayland only lets the focused window set the clipboard: come to the front, then copy.
+            self.pending_copy = tag[1]
+            self.set_visible(True)
+            self.present()
+            if self.is_active():
+                self._active_changed()
+
+    def _active_changed(self, *_a):
+        if self.pending_copy is not None and self.is_active():
+            code, self.pending_copy = self.pending_copy, None
+            Gdk.Display.get_default().get_clipboard().set(code)
+            self.set_status("Code " + code + " copied.")
+
+    # ----- phone window -----
+
+    def toggle_phone(self, from_click=False):
+        """
+        Hides the phone window when it is open, otherwise finds the phone and opens it.
+        Linux desktops (Wayland) do not let one app minimise another app's window, so hiding closes the
+        phone window and showing opens it again; the phone itself is not touched.
+        """
+        if self.mirror.is_open:
+            threading.Thread(target=self.mirror.stop, daemon=True).start()
+            self.set_status("Phone window hidden. Press %s or click again to bring it back." % (self.hotkey_text or "Show/hide"))
+            return
+        if from_click:
+            self.show_panel(True)
+        elif not self.busy:
+            self.connected_once = True
+            self.run(self.phone.connect_auto)
+
+    def show_panel(self, connect):
+        """Show the panel; when connect is set and no phone window is open, find the phone too."""
+        first = not self.connected_once
+        self.connected_once = True
+        self.set_visible(True)
+        self.present()
+        if (connect or first) and not self.mirror.is_open:
+            self.run(self.phone.connect_auto)
+        elif not self.busy:
+            self.refresh_info()
+
+    def _close_request(self, *_a):
+        if self.quitting:
+            return False
+        # The close button hides to the tray; Quit in the tray menu exits. With no tray, minimise instead.
+        if self.app.tray.available:
+            self.set_visible(False)
+        else:
+            self.minimize()
+        return True
+
+    def quit(self):
+        self.quitting = True
+        self.app.tray.stop()
+        self.mirror.stop()  # otherwise the phone window outlives Daelink and the next start opens a second one
+        if self.transfer is not None:
+            self.transfer._destroyed()
+            self.transfer.destroy()
+        self.app.quit()
+
+    def set_sound(self, where):
+        if where == self.settings.sound:
+            return
+        self.settings.sound = where
+        self.save_settings()
+        self.app.tray.refresh()
+        label = "PC" if where == "pc" else "phone"
+        serial = self.mirror.serial
+        if self.mirror.is_open and serial is not None:
+            # scrcpy picks audio at start-up, so reopen the window with the new setting.
+            def reopen():
+                self.mirror.stop()
+                self.mirror.start(serial)
+                self.set_status("Phone sound now plays on the " + label + ".")
+            self.run(reopen)
+        else:
+            self.set_status("Phone sound now plays on the " + label + ".")
+
+    # ----- files -----
+
+    def open_transfer(self, dropped):
+        from .files import TransferWindow  # the Files window is only built when it is first opened
+        if self.transfer is None:
+            self.transfer = TransferWindow(self.app, lambda: adb.any_ready(self.mirror.serial), self.settings)
+            # Runs after the Files window's own handler, so only when it really closes (not mid-transfer).
+            self.transfer.connect("close-request", lambda *_a: setattr(self, "transfer", None))
+        if dropped:
+            self.transfer.add_local(dropped)
+        self.transfer.set_visible(True)
+        self.transfer.present()
+
+    def _dropped(self, _target, value, _x, _y):
+        paths = [f.get_path() for f in value.get_files() if f.get_path()]
+        if paths:
+            self.open_transfer(paths)
+        return bool(paths)
+
+    # ----- pair over Wi-Fi -----
+
+    def pair_dialog(self):
+        d = Gtk.Window(title="Pair over Wi-Fi", transient_for=self, modal=True, resizable=False)
+        d.add_css_class("daelink")
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        for side in ("top", "bottom", "start", "end"):
+            getattr(box, "set_margin_" + side)(14)
+        help_ = Gtk.Label(wrap=True, xalign=0, max_width_chars=44, label=(
+            "Phone and laptop on the same Wi-Fi. On the phone: Settings › Developer options › Wireless debugging › "
+            "Pair device with pairing code. Type what it shows. Android 11 or newer."))
+        addr, code = Gtk.Entry(), Gtk.Entry()
+        code.set_max_width_chars(12)
+        ok = Gtk.Button(label="Pair", halign=Gtk.Align.END)
+        ok.add_css_class("dl-primary")
+        box.append(help_)
+        box.append(Gtk.Label(label="IP address & port (e.g. 192.168.1.5:37123)", xalign=0))
+        box.append(addr)
+        box.append(Gtk.Label(label="Pairing code", xalign=0))
+        box.append(code)
+        box.append(ok)
+        d.set_child(box)
+
+        def go(*_a):
+            a, c = addr.get_text().strip(), code.get_text().strip()
+            d.destroy()
+            if not re.fullmatch(r"[\d.]+:\d+", a) or not re.fullmatch(r"\d{6}", c):
+                self.set_status("Type the IP address:port and the 6-digit code exactly as the phone shows them.")
+                return
+            self.run(lambda: self.phone.pair_wifi(a, c))
+
+        ok.connect("clicked", go)
+        addr.connect("activate", lambda *_a: code.grab_focus())
+        code.connect("activate", go)
+        d.present()
+
+
+class DaelinkApp(Gtk.Application):
+    def __init__(self):
+        super().__init__(application_id=APP_ID, flags=Gio.ApplicationFlags.HANDLES_COMMAND_LINE)
+        self.panel = None
+        self.tray = None
+        self.notes = None
+        self.hotkey = None
+        self.add_main_option("tray", 0, GLib.OptionFlags.NONE, GLib.OptionArg.NONE, "Start hidden in the tray", None)
+        self.add_main_option("toggle", 0, GLib.OptionFlags.NONE, GLib.OptionArg.NONE,
+                             "Show or hide the phone window (bind this to a key)", None)
+        self.add_main_option("quit", 0, GLib.OptionFlags.NONE, GLib.OptionArg.NONE, "Quit Daelink", None)
+        self.add_main_option("version", 0, GLib.OptionFlags.NONE, GLib.OptionArg.NONE, "Print the version", None)
+
+    def do_handle_local_options(self, options):
+        if options.contains("version"):
+            print("Daelink " + __version__)
+            return 0
+        return -1
+
+    def do_startup(self):
+        Gtk.Application.do_startup(self)
+        css = Gtk.CssProvider()
+        css.load_from_data(CSS.encode("utf-8")) if Gtk.get_minor_version() < 12 else css.load_from_string(CSS)
+        Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+
+    def _build(self):
+        """Returns False (after telling the user) when scrcpy is missing."""
+        tools = find_tools()
+        if tools is None:
+            self._fatal("scrcpy was not found next to Daelink. Keep the scrcpy-linux folder from the Daelink "
+                        "download beside the app, or install scrcpy and adb with your package manager.")
+            return False
+        mirror_mod.scrcpy_path, adb.path = tools
+        icon = find_icon()
+        self.hold()  # keep running while the panel is hidden in the tray
+        # Ctrl+C, a logout or `kill` must close the phone window too, not leave it behind.
+        for sig in (2, 15, 1):
+            GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, sig, lambda: self.panel.quit() or False)
+        self.notes = desktop.Notifications(icon, lambda tag: self.panel.notice_clicked(tag))
+        sound = lambda: self.panel.settings.sound  # noqa: E731
+        items = [
+            Item("Open Daelink", lambda: self.panel.show_panel(False)),
+            Item("Connect", lambda: self.panel.show_panel(True)),
+            Item("Show/hide phone", lambda: self.panel.toggle_phone(True)),
+            Item("Transfer files...", lambda: self.panel.open_transfer(None)),
+            Item("Sound plays on", children=[
+                Item("This PC", lambda: self.panel.rb_pc.set_active(True), "radio", lambda: sound() == "pc"),
+                Item("The phone", lambda: self.panel.rb_phone.set_active(True), "radio", lambda: sound() == "phone")]),
+            Item(kind="separator"),
+            Item("Quit", lambda: self.panel.quit()),
+        ]
+        self.tray = Tray(APP_ID, "Daelink", icon_pixmaps(icon), items, lambda: self.panel.show_panel(False))
+        self.panel = Panel(self)
+        started = self.tray.start()
+        if os.environ.get("DAELINK_DEBUG"):
+            print("tray: %s" % ("shown" if started else "no tray on this desktop"), file=sys.stderr, flush=True)
+        self.hotkey = desktop.GlobalShortcut(lambda: self.panel.toggle_phone(False), self._hotkey_state)
+        self.hotkey.start()
+        return True
+
+    def _hotkey_state(self, ok, trigger):
+        if os.environ.get("DAELINK_DEBUG"):
+            print("hotkey: ok=%s trigger=%r tray=%s" % (ok, trigger, self.tray.available), file=sys.stderr, flush=True)
+        self.panel.set_hotkey_text((trigger or "Ctrl+Alt+P") if ok else "")
+
+    def _fatal(self, text):
+        w = Gtk.ApplicationWindow(application=self, title="Daelink", resizable=False)
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        for side in ("top", "bottom", "start", "end"):
+            getattr(box, "set_margin_" + side)(18)
+        box.append(Gtk.Label(label=text, wrap=True, max_width_chars=48, xalign=0))
+        b = Gtk.Button(label="Close", halign=Gtk.Align.END)
+        b.connect("clicked", lambda *_a: w.destroy())
+        box.append(b)
+        w.set_child(box)
+        w.present()
+
+    def do_command_line(self, command_line):
+        opts = command_line.get_options_dict()
+        first = self.panel is None
+        if opts.contains("quit"):
+            if not first:
+                self.panel.quit()
+            return 0
+        if first and not self._build():
+            return 1
+        if opts.contains("toggle"):
+            self.panel.toggle_phone(False)
+        elif first and opts.contains("tray"):
+            if not self.tray.available:
+                self.panel.show_panel(False)  # no tray on this desktop: never start invisible
+        else:
+            # One Daelink at a time; a second launch brings the first one forward and connects.
+            self.panel.show_panel(not first)
+        return 0
+
+
+def main(argv=None):
+    return DaelinkApp().run(sys.argv if argv is None else argv)

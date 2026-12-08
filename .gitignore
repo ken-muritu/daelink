@@ -9,3 +9,6 @@ site/.vercel
 .vercel
 TRUEHOST-DNS-REQUEST.md
 SIGNPATH-APPLICATION.md
+linux/dist/
+__pycache__/
+*.pyc

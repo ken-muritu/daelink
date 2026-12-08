@@ -1,0 +1,12 @@
+#!/bin/sh
+# Starts Daelink. Works from wherever this folder is kept, and through a symlink.
+here=$(dirname "$(readlink -f "$0")")
+if ! command -v python3 >/dev/null 2>&1; then
+    msg="Daelink needs Python 3. Run ./install.sh in the Daelink folder to see what to install."
+    echo "$msg" >&2
+    command -v notify-send >/dev/null 2>&1 && notify-send "Daelink" "$msg"
+    exit 1
+fi
+export DAELINK_LAUNCHER="$here/daelink"
+export PYTHONPATH="$here/app${PYTHONPATH:+:$PYTHONPATH}"
+exec python3 -m daelink "$@"
