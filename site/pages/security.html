@@ -19,13 +19,13 @@
   <div>
     <span class="kick">NEW IN v0.3 · OPTIONAL PHONE APP</span>
     <h2>Every new link,<br><span class="em">confirmed by fingerprint.</span></h2>
-    <p class="lede">The Daelink companion app for Android adds a second lock: before a new laptop is trusted, you confirm with your fingerprint on the phone and with Windows Hello on the laptop.</p>
+    <p class="lede">The Daelink companion app for Android adds a second lock: before a new laptop is trusted, you confirm with your fingerprint on the phone and with the laptop's own sign-in: Windows Hello on Windows, your password or fingerprint on Linux.</p>
     <p style="margin-top:32px"><a class="btn dark" href="https://github.com/ken-muritu/daelink/releases/latest/download/Daelink-companion.apk">Get the companion app (APK) <span class="ar">↓</span></a></p>
   </div>
   <div class="prose">
     <ul>
       <li><b>Fingerprint on the phone</b> to approve each new laptop.</li>
-      <li><b>Windows Hello on the laptop</b> (face, fingerprint or PIN) before it trusts a phone.</li>
+      <li><b>The laptop's sign-in</b> before it trusts a phone: Windows Hello (face, fingerprint or PIN) on Windows, your password or fingerprint on Linux after <code>./install.sh --system</code>.</li>
       <li><b>A trusted devices list</b> on both sides, with one-tap unlink.</li>
       <li><b>A key pair per device</b>, like a passkey: the private key never leaves the device that made it.</li>
     </ul>
@@ -41,7 +41,7 @@
     <li>Turn off <b>USB debugging</b> when you stop using Daelink.</li>
   </ul>
   <h2>Code signing</h2>
-  <p>Daelink is applying for free open-source code signing through SignPath Foundation. Until a signed build is out, Windows may warn that the publisher is unknown. See <a href="https://github.com/ken-muritu/daelink/blob/main/CODE_SIGNING_POLICY.md">the code signing policy</a>.</p>
+  <p>Daelink is applying for free open-source code signing through SignPath Foundation. Until a signed build is out, Windows may warn that the publisher is unknown. The Linux download is not signed; it is built in the open by GitHub Actions from the public source, and the bundled scrcpy is checked against its published checksum. See <a href="https://github.com/ken-muritu/daelink/blob/main/CODE_SIGNING_POLICY.md">the code signing policy</a>.</p>
   <h2>Report a problem</h2>
   <p>Found a security issue? Open a private report on <a href="https://github.com/ken-muritu/daelink/security">GitHub</a>.</p>
 </div></section>

@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Download Daelink for Windows</title>
-<meta name="description" content="Download Daelink for Windows 10 and 11. Free and open source. Unzip, plug in your Android phone and run.">
-<meta property="og:title" content="Download Daelink for Windows">
-<meta property="og:description" content="Download Daelink for Windows 10 and 11. Free and open source. Unzip, plug in your Android phone and run.">
+<title>Download Daelink for Windows and Linux</title>
+<meta name="description" content="Download Daelink for Windows 10 and 11 or for Linux. Free and open source. Unpack, plug in your Android phone and run.">
+<meta property="og:title" content="Download Daelink for Windows and Linux">
+<meta property="og:description" content="Download Daelink for Windows 10 and 11 or for Linux. Free and open source. Unpack, plug in your Android phone and run.">
 <meta property="og:image" content="https://daelink.vercel.app/og.png">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#0D1424">
@@ -29,10 +29,11 @@
 <section class="page-hero dark"><div class="wrap split">
   <div>
     <span class="kick">DOWNLOAD</span>
-    <h1>Daelink<br><span class="em">for Windows.</span></h1>
-    <p class="lede">Windows 10 or 11 and any Android phone with a USB cable. Free, open source, about 12 MB.</p>
+    <h1>Daelink<br><span class="em">for Windows and Linux.</span></h1>
+    <p class="lede">Windows 10 or 11, or a Linux desktop, and any Android phone with a USB cable. Free, open source, under 20 MB.</p>
     <p style="margin-top:36px;display:flex;gap:12px;flex-wrap:wrap">
-      <a class="btn gold" href="https://github.com/ken-muritu/daelink/releases/latest/download/Daelink-win64.zip">Download Daelink-win64.zip <span class="ar">↓</span></a>
+      <a class="btn gold" href="https://github.com/ken-muritu/daelink/releases/latest/download/Daelink-win64.zip">Windows · Daelink-win64.zip <span class="ar">↓</span></a>
+      <a class="btn gold" href="https://github.com/ken-muritu/daelink/releases/latest/download/Daelink-linux-x86_64.tar.gz">Linux · Daelink-linux-x86_64.tar.gz <span class="ar">↓</span></a>
       <a class="btn line" href="https://github.com/ken-muritu/daelink/releases/latest/download/Daelink-companion.apk">Phone app (optional) <span class="ar">↓</span></a>
     </p>
   </div>
@@ -44,17 +45,18 @@
   <h2>Three steps.<br><span class="em">Once.</span></h2>
   <ol class="steps">
     <li><h3>Turn on USB debugging</h3><p>On the phone, open Settings › About phone and tap Build number seven times. Then open Developer options and turn on USB debugging.</p></li>
-    <li><h3>Unzip and run</h3><p>Unzip Daelink anywhere, plug in the phone and run Daelink.exe. Keep the scrcpy folder next to it.</p></li>
+    <li><h3>Unpack and run</h3><p><b>Windows:</b> unzip Daelink anywhere, plug in the phone and run Daelink.exe. Keep the scrcpy folder next to it. <b>Linux:</b> unpack it, run <code>./install.sh</code> in the Daelink folder, then open Daelink from your app menu.</p></li>
     <li><h3>Tap Allow</h3><p>Tap Allow on the phone once. From then on Daelink connects by itself, even without the cable. For fingerprint-confirmed linking, also install the <a href="/security">companion app</a>.</p></li>
   </ol>
-  <p class="note" style="max-width:720px;margin-top:56px">If Windows shows "Windows protected your PC", choose More info › Run anyway. Signed builds are on the way; see <a href="/security">Security</a>.</p>
+  <p class="note" style="max-width:720px;margin-top:56px">On Linux: <code>tar -xzf Daelink-linux-x86_64.tar.gz &amp;&amp; cd Daelink &amp;&amp; ./install.sh</code>. It needs a 64-bit Intel or AMD computer with Python 3 and GTK 4, which most desktops already have; the installer tells you the exact command if something is missing. See <a href="/docs">Docs</a> for what differs from Windows.</p>
+  <p class="note" style="max-width:720px">If Windows shows "Windows protected your PC", choose More info › Run anyway. Signed builds are on the way; see <a href="/security">Security</a>.</p>
   <p class="note" style="max-width:720px">Free code signing provided by <a href="https://about.signpath.io">SignPath.io</a>, certificate by <a href="https://signpath.org">SignPath Foundation</a>. See the <a href="https://github.com/ken-muritu/daelink/blob/main/CODE_SIGNING_POLICY.md">code signing policy</a>.</p>
 </div></section>
 </main>
 <footer><div class="wrap">
   <div class="row">
     <div><a class="brand" href="/"><img src="/mark.svg" alt="" width="28" height="28">Daelink</a>
-      <p class="say">Your Android phone, on your Windows laptop. No app on the phone, no account, no cloud.</p></div>
+      <p class="say">Your Android phone, on your Windows or Linux laptop. No app on the phone, no account, no cloud.</p></div>
     <nav aria-label="Footer"><a href="/download">Download</a><a href="/security">Security</a><a href="/docs">Docs</a><a href="/privacy">Privacy</a><a href="https://github.com/ken-muritu/daelink">GitHub</a></nav>
   </div>
   <div class="fine"><span>© 2026 Daelus · MIT licence</span><span>Built on <a href="https://github.com/Genymobile/scrcpy">scrcpy</a></span></div>
