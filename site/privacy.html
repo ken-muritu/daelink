@@ -35,26 +35,33 @@
 <section class="sec ivory"><div class="wrap prose">
   <h2>The app</h2>
   <ul>
-    <li>Daelink connects only to the phone you link, over your own cable or network.</li>
+    <li>Daelink connects only to the phone you link, over your own cable or network, or your own Tailscale network if you set one up.</li>
     <li>It reads notifications to show them on the laptop and copy codes to your clipboard. They are not saved to disk or sent anywhere.</li>
     <li>Your settings (window title, sound choice, tick boxes) are saved on your laptop, in <code>%APPDATA%\Daelink\settings.json</code> on Windows and <code>~/.config/Daelink/settings.json</code> on Linux.</li>
     <li>Files you transfer go straight between the phone and the laptop folder you pick (a <code>Daelink</code> folder in Downloads by default), over the cable or your own network, and nowhere else.</li>
+    <li>On a computer with Tailscale installed, Daelink asks it for the addresses of your online Android devices, to find your phone.</li>
     <li>The app has no analytics, no crash reporting and no update check.</li>
+  </ul>
+  <h2>The phone app (optional)</h2>
+  <ul>
+    <li>It keeps its list of linked laptops on the phone and sends nothing over the internet.</li>
+    <li>Daelink on the laptop gives it Android's <code>WRITE_SECURE_SETTINGS</code> permission over adb when you open the phone. The app uses it for one thing: turning Wireless debugging on, and only after you tap <b>Keep Wireless debugging on</b>. You can switch that off in the app.</li>
+    <li>While Wireless debugging is on, the phone accepts connections on your Wi-Fi from computers you have approved.</li>
   </ul>
   <h2>This website</h2>
   <p>This site is hosted on Vercel, which keeps standard server logs. It loads fonts from Fontshare and Google Fonts. It sets no cookies and has no trackers.</p>
   <h2>Contact</h2>
   <p>Daelink is made by <a href="https://daelus.co.ke">Daelus</a>. Questions go to <a href="https://github.com/ken-muritu/daelink/issues">GitHub issues</a>.</p>
-  <p style="margin-top:32px;font-size:14px">Last updated 29 November 2026.</p>
+  <p style="margin-top:32px;font-size:14px">Last updated 10 December 2026.</p>
 </div></section>
 </main>
 <footer><div class="wrap">
   <div class="row">
     <div><a class="brand" href="/"><img src="/mark.svg" alt="" width="28" height="28">Daelink</a>
-      <p class="say">Your Android phone, on your Windows or Linux laptop. No app on the phone, no account, no cloud.</p></div>
+      <p class="say">Your Android phone, on your Windows or Linux laptop. No app needed on the phone, no account, no cloud.</p></div>
     <nav aria-label="Footer"><a href="/download">Download</a><a href="/security">Security</a><a href="/docs">Docs</a><a href="/privacy">Privacy</a><a href="https://github.com/ken-muritu/daelink">GitHub</a></nav>
   </div>
-  <div class="fine"><span>© 2026 Daelus · MIT licence</span><span>Built on <a href="https://github.com/Genymobile/scrcpy">scrcpy</a></span></div>
+  <div class="fine"><span>© 2026 Daelus · MIT licence</span><span>Built on <a href="https://github.com/Genymobile/scrcpy">scrcpy</a>, with QR codes by <a href="https://www.nayuki.io/page/qr-code-generator-library">Nayuki</a> and <a href="https://github.com/manuelbl/QrCodeGenerator">Manuel Bleichenbacher</a></span></div>
 </div></footer>
 <script>
 const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('in');io.unobserve(e.target)}}),{threshold:.15});
