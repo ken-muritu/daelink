@@ -5,10 +5,11 @@ import os
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 
-from daelink import files_model as fm, net, notifier, p256, settings  # noqa: E402
+from daelink import files_model as fm, net, notifier, p256, phone, settings  # noqa: E402
 
 
 class Notifications(unittest.TestCase):
@@ -144,6 +145,31 @@ class Files(unittest.TestCase):
         a, b = fm.Entry("/x/a.jpg", False, 10, 100), fm.Entry("/x/a.jpg", False, 11, 100)
         self.assertNotEqual(fm.thumb_key(a), fm.thumb_key(b))
         self.assertEqual(len(fm.thumb_key(a)), 20)
+
+
+class WifiRecovery(unittest.TestCase):
+    def reopen(self, ident, serial, connects):
+        mirror = mock.Mock()
+        mirror.settings.phoneId = ident
+        with mock.patch.object(phone.adb, "shell", return_value=serial), \
+                mock.patch.object(phone.adb, "run") as run, \
+                mock.patch.object(phone.adb, "connect", return_value=connects), \
+                mock.patch.object(phone.time, "sleep"):
+            return phone.Phone(mirror, lambda _: None)._reopen_port("10.0.0.5:34729"), run.call_args_list
+
+    def test_reopens_the_fixed_port(self):
+        target, calls = self.reopen("ABC", "ABC", True)
+        self.assertEqual(target, "10.0.0.5:5555")
+        self.assertIn(mock.call("-s", "10.0.0.5:34729", "tcpip", "5555"), calls)
+
+    def test_leaves_another_phone_alone(self):
+        target, calls = self.reopen("ABC", "XYZ", True)
+        self.assertEqual((target, calls), ("10.0.0.5:34729", []))
+
+    def test_falls_back_when_the_port_does_not_answer(self):
+        target, calls = self.reopen("ABC", "ABC", False)
+        self.assertEqual(target, "10.0.0.5:34729")
+        self.assertIn(mock.call("connect", "10.0.0.5:34729"), calls)
 
 
 if __name__ == "__main__":

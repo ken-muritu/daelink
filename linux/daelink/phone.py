@@ -64,6 +64,8 @@ class Phone:
                 return self.mirror.start("%s:%d" % (ip, adb.PORT))
         usb = next((d for d in adb.devices() if not d.wifi and d.ready), None)
         settings = self.mirror.settings
+        if self._connect_tailscale():
+            return True
         if usb is not None:
             self._enable_wifi_control(usb)
             wifi = next((d for d in adb.devices() if d.wifi and d.ready), None)
@@ -257,10 +259,40 @@ class Phone:
         self.status("Paired. Now click Connect by Wi-Fi.")
         return False
 
+    def _connect_tailscale(self):
+        """Reaches the phone over Tailscale from any network. Skips a device that is not the remembered phone."""
+        ident = self.mirror.settings.phoneId
+        for ip in net.tailscale_phone_ips():
+            self.status("Looking for the phone at " + ip + " (Tailscale)...")
+            if not adb.connect(ip):
+                continue
+            target = "%s:%d" % (ip, adb.PORT)
+            if ident and adb.shell(target, "getprop ro.serialno").strip() != ident:
+                adb.run("disconnect", target)
+                continue
+            return self.mirror.start(target)
+        return False
+
     def _connect_wireless_debugging(self):
         """Finds phones that advertise wireless debugging on the network (mDNS) and connects to the first one."""
         for m in re.finditer(r"_adb-tls-connect\._tcp\.?\s+([\d.]+:\d+)", adb.run("mdns", "services")):
             target = m.group(1)
             if "connected to" in adb.run("connect", target):
-                return self.mirror.start(target)
+                return self.mirror.start(self._reopen_port(target))
         return False
+
+    def _reopen_port(self, target):
+        """A phone restart closes the fixed debugging port, which Tailscale needs: the wireless debugging port
+        changes and is only announced on the local network. Opens it again and returns the address to use."""
+        ident = self.mirror.settings.phoneId
+        if ident and adb.shell(target, "getprop ro.serialno").strip() != ident:
+            return target
+        self.status("Turning on Wi-Fi control again...")
+        adb.run("-s", target, "tcpip", str(adb.PORT))
+        time.sleep(3)
+        host = target.rsplit(":", 1)[0]
+        if adb.connect(host):
+            adb.run("disconnect", target)
+            return "%s:%d" % (host, adb.PORT)
+        adb.run("connect", target)
+        return target
