@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 using System.Threading;
 
@@ -271,21 +272,58 @@ namespace Daelink
             status("Pairing with " + hostPort + "...");
             var r = Adb.Run("pair", hostPort, code);
             if (!r.Contains("Successfully paired")) { status("Pairing failed: " + r); return false; }
-            Thread.Sleep(1500);
-            if (ConnectWirelessDebugging()) return true;
+            var host = hostPort.Substring(0, hostPort.LastIndexOf(':'));
+            for (var i = 0; i < 5; i++) // the phone takes a moment to announce itself after pairing
+            {
+                Thread.Sleep(1500);
+                if (ConnectWirelessDebugging(host, adopt: true)) return true;
+            }
             status("Paired. Now click Connect by Wi-Fi.");
             return false;
         }
 
+        /// <summary>A one-off name and password, and the text of the QR code Android's "Pair device with QR code" reads.</summary>
+        public static (string Name, string Password, string Text) NewQr()
+        {
+            string Hex(int bytes)
+            {
+                var b = new byte[bytes];
+                using (var random = RandomNumberGenerator.Create()) random.GetBytes(b);
+                return BitConverter.ToString(b).Replace("-", "").ToLowerInvariant();
+            }
+            string name = "daelink-" + Hex(4), password = Hex(8);
+            return (name, password, "WIFI:T:ADB;S:" + name + ";P:" + password + ";;");
+        }
+
+        /// <summary>Waits for the phone to scan the QR code, then pairs and connects. stop() is true once it is not wanted.</summary>
+        public bool PairQr(string name, string password, Func<bool> stop, int waitSeconds = 120)
+        {
+            var pattern = "^" + Regex.Escape(name) + @"\s+_adb-tls-pairing\._tcp\.?\s+([\d.]+:\d+)";
+            var deadline = DateTime.UtcNow.AddSeconds(waitSeconds);
+            while (!stop() && DateTime.UtcNow < deadline)
+            {
+                var found = Regex.Match(Adb.Run("mdns", "services"), pattern, RegexOptions.Multiline);
+                if (found.Success) return PairWifi(found.Groups[1].Value, password);
+                Thread.Sleep(1000);
+            }
+            if (!stop()) status("The QR code was not scanned. Check the phone and PC are on the same Wi-Fi.");
+            return false;
+        }
+
         /// <summary>Finds phones that advertise wireless debugging on the network (mDNS) and connects to the first one.</summary>
-        bool ConnectWirelessDebugging()
+        bool ConnectWirelessDebugging(string host = null, bool adopt = false)
         {
             foreach (Match m in Regex.Matches(Adb.Run("mdns", "services"), @"_adb-tls-connect\._tcp\.?\s+([\d.]+:\d+)"))
             {
                 var target = m.Groups[1].Value;
+                if (host != null && !target.StartsWith(host + ":", StringComparison.Ordinal)) continue;
                 // The first attempt often fails while the phone is still checking this PC's key; try again.
                 if (Adb.Run("connect", target).Contains("connected to") || Adb.Run("connect", target).Contains("connected to"))
+                {
+                    if (adopt) // the person just paired this phone, so it is now the one to remember
+                        Remember(new Device { Serial = target });
                     return mirror.Start(ReopenPort(target));
+                }
             }
             return false;
         }

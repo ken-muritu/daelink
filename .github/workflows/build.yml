@@ -25,7 +25,7 @@ jobs:
           $v = $env:SCRCPY_VERSION
           Invoke-WebRequest "https://github.com/Genymobile/scrcpy/releases/download/v$v/scrcpy-win64-v$v.zip" -OutFile scrcpy.zip
           $pkg = New-Item -ItemType Directory -Force pkg/Daelink
-          Copy-Item out/Daelink.exe, LICENSE, NOTICE, README.md $pkg
+          Copy-Item out/Daelink.exe, out/Net.Codecrete.QrCodeGenerator.dll, LICENSE, NOTICE, README.md $pkg
           Expand-Archive scrcpy.zip $pkg
           $s = Get-ChildItem $pkg -Directory | Where-Object Name -like 'scrcpy-*' | Select-Object -First 1
           if (-not $s -or -not (Test-Path "$($s.FullName)/scrcpy.exe") -or -not (Test-Path "$($s.FullName)/adb.exe")) { throw 'scrcpy.exe/adb.exe missing from the package' }

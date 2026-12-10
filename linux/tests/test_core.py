@@ -195,5 +195,29 @@ class WirelessDebugging(unittest.TestCase):
         mirror.start.assert_called_once_with("10.0.0.5:5555")
 
 
+class QrConnect(unittest.TestCase):
+    def phone(self):
+        return phone.Phone(mock.Mock(), lambda _: None)
+
+    def test_qr_text_and_a_new_secret_each_time(self):
+        name, password, text = phone.Phone.new_qr()
+        self.assertEqual(text, "WIFI:T:ADB;S:%s;P:%s;;" % (name, password))
+        self.assertNotEqual(password, phone.Phone.new_qr()[1])
+
+    def test_pairs_only_with_the_phone_that_scanned_this_code(self):
+        p = self.phone()
+        listing = ("daelink-other\t_adb-tls-pairing._tcp\t10.0.0.9:1111\n"
+                   "daelink-abc\t_adb-tls-pairing._tcp\t10.0.0.5:2222")
+        with mock.patch.object(phone.adb, "run", return_value=listing), \
+                mock.patch.object(p, "pair_wifi", return_value=True) as pair:
+            self.assertTrue(p.pair_qr("daelink-abc", "secret", lambda: False))
+        pair.assert_called_once_with("10.0.0.5:2222", "secret")
+
+    def test_stops_when_the_window_closes(self):
+        with mock.patch.object(phone.adb, "run") as run:
+            self.assertFalse(self.phone().pair_qr("daelink-abc", "secret", lambda: True))
+        run.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -6,6 +6,7 @@ using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using System.Windows.Forms;
+using Net.Codecrete.QrCodeGenerator;
 
 namespace Daelink
 {
@@ -59,7 +60,7 @@ namespace Daelink
             var files = new Button { Text = "Transfer files...", Location = new Point(182, 140), Size = new Size(160, 38) };
             files.Click += (s, e) => OpenTransfer(null);
             body.Controls.Add(files);
-            var pair = new Button { Text = "Pair over Wi-Fi...", Location = new Point(18, 182), Size = new Size(160, 38) };
+            var pair = new Button { Text = "Connect by QR code...", Location = new Point(18, 182), Size = new Size(160, 38) };
             pair.Click += (s, e) => PairDialog();
             body.Controls.Add(pair);
             var toggle = new Button { Text = "Show/hide (Ctrl+Alt+P)", Location = new Point(182, 182), Size = new Size(160, 38) };
@@ -333,27 +334,52 @@ namespace Daelink
         {
             using (var f = new Form
             {
-                Text = "Pair over Wi-Fi", ClientSize = new Size(360, 250), FormBorderStyle = FormBorderStyle.FixedDialog,
+                Text = "Connect by QR code", ClientSize = new Size(360, 540), FormBorderStyle = FormBorderStyle.FixedDialog,
                 StartPosition = FormStartPosition.CenterParent, MaximizeBox = false, MinimizeBox = false, Font = Font, TopMost = true,
             })
             {
                 var help = new Label
                 {
-                    Location = new Point(14, 12), Size = new Size(332, 96),
+                    Location = new Point(14, 12), Size = new Size(332, 64),
                     Text = "Phone and PC on the same Wi-Fi. On the phone: Settings › Developer options › Wireless debugging › " +
-                           "Pair device with pairing code. Type what it shows. Android 11 or newer.",
+                           "Pair device with QR code, then scan this. Android 11 or newer.",
                 };
-                var addr = new TextBox { Location = new Point(14, 128), Width = 332 };
-                var code = new TextBox { Location = new Point(14, 172), Width = 160 };
-                var l1 = new Label { Text = "IP address & port (e.g. 192.168.1.5:37123)", Location = new Point(14, 108), AutoSize = true };
-                var l2 = new Label { Text = "Pairing code", Location = new Point(14, 152), AutoSize = true };
-                var ok = new Button { Text = "Pair", Location = new Point(246, 206), Size = new Size(100, 32), DialogResult = DialogResult.OK };
-                f.Controls.AddRange(new Control[] { help, l1, addr, l2, code, ok });
+                var qr = Phone.NewQr();
+                var picture = new PictureBox
+                {
+                    Location = new Point(70, 80), Size = new Size(220, 220), Image = QrImage(qr.Text),
+                    SizeMode = PictureBoxSizeMode.CenterImage, BackColor = Color.White,
+                };
+                var or = new Label
+                {
+                    Location = new Point(14, 310), Size = new Size(332, 40),
+                    Text = "Or choose \"Pair device with pairing code\" on the phone and type what it shows:",
+                };
+                var addr = new TextBox { Location = new Point(14, 374), Width = 332 };
+                var code = new TextBox { Location = new Point(14, 440), Width = 160 };
+                var l1 = new Label { Text = "IP address & port (e.g. 192.168.1.5:37123)", Location = new Point(14, 354), AutoSize = true };
+                var l2 = new Label { Text = "Pairing code", Location = new Point(14, 420), AutoSize = true };
+                var ok = new Button { Text = "Pair", Location = new Point(246, 494), Size = new Size(100, 32), DialogResult = DialogResult.OK };
+                f.Controls.AddRange(new Control[] { help, picture, or, l1, addr, l2, code, ok });
                 f.AcceptButton = ok;
                 f.BackColor = Brand.Ivory;
                 Brand.Apply(f);
                 Brand.Primary(ok);
-                if (f.ShowDialog(this) != DialogResult.OK) return;
+                // Wait for the scan while the window is open, and close it once the phone is connected.
+                var closed = false;
+                f.Shown += (s, e) => Task.Run(() =>
+                {
+                    try
+                    {
+                        if (phone.PairQr(qr.Name, qr.Password, () => System.Threading.Volatile.Read(ref closed)) && !System.Threading.Volatile.Read(ref closed))
+                            f.BeginInvoke(new Action(f.Close));
+                    }
+                    catch (Exception ex) { SetStatus("Something went wrong: " + ex.Message); }
+                });
+                var result = f.ShowDialog(this);
+                System.Threading.Volatile.Write(ref closed, true);
+                picture.Image.Dispose();
+                if (result != DialogResult.OK) return;
                 string a = addr.Text.Trim(), c = code.Text.Trim();
                 if (!Regex.IsMatch(a, @"^[\d.]+:\d+$") || !Regex.IsMatch(c, @"^\d{6}$"))
                 {
@@ -362,6 +388,23 @@ namespace Daelink
                 }
                 Run(() => phone.PairWifi(a, c));
             }
+        }
+
+        // Black on white with the quiet zone scanners need.
+        static Bitmap QrImage(string text, int scale = 6, int quiet = 4)
+        {
+            var qr = QrCode.EncodeText(text, QrCode.Ecc.Medium);
+            var side = (qr.Size + 2 * quiet) * scale;
+            var image = new Bitmap(side, side);
+            using (var g = Graphics.FromImage(image))
+            {
+                g.Clear(Color.White);
+                for (var y = 0; y < qr.Size; y++)
+                    for (var x = 0; x < qr.Size; x++)
+                        if (qr.GetModule(x, y))
+                            g.FillRectangle(Brushes.Black, (x + quiet) * scale, (y + quiet) * scale, scale, scale);
+            }
+            return image;
         }
 
         void SetSound(string where)

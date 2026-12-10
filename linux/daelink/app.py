@@ -16,6 +16,7 @@ from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk  # noqa: E402
 from . import APP_ID, __version__, adb, desktop, mirror as mirror_mod, net, notifier, settings as settings_mod  # noqa: E402
 from .mirror import Mirror  # noqa: E402
 from .phone import Phone  # noqa: E402
+from .qrcodegen import QrCode  # noqa: E402
 from .tray import Item, Tray  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # the folder holding the daelink package
@@ -219,7 +220,7 @@ class Panel(Gtk.ApplicationWindow):
         row.append(self._button("Transfer files...", lambda: self.open_transfer(None), blocks=False))
         body.append(row)
         row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6, homogeneous=True)
-        row.append(self._button("Pair over Wi-Fi...", self.pair_dialog, blocks=False))
+        row.append(self._button("Connect by QR code...", self.pair_dialog, blocks=False))
         self.toggle_button = self._button("Show/hide phone", lambda: self.toggle_phone(True), blocks=False)
         row.append(self.toggle_button)
         body.append(row)
@@ -550,19 +551,23 @@ class Panel(Gtk.ApplicationWindow):
     # ----- pair over Wi-Fi -----
 
     def pair_dialog(self):
-        d = Gtk.Window(title="Pair over Wi-Fi", transient_for=self, modal=True, resizable=False)
+        d = Gtk.Window(title="Connect by QR code", transient_for=self, modal=True, resizable=False)
         d.add_css_class("daelink")
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         for side in ("top", "bottom", "start", "end"):
             getattr(box, "set_margin_" + side)(14)
         help_ = Gtk.Label(wrap=True, xalign=0, max_width_chars=44, label=(
             "Phone and laptop on the same Wi-Fi. On the phone: Settings › Developer options › Wireless debugging › "
-            "Pair device with pairing code. Type what it shows. Android 11 or newer."))
+            "Pair device with QR code, then scan this. Android 11 or newer."))
         addr, code = Gtk.Entry(), Gtk.Entry()
         code.set_max_width_chars(12)
         ok = Gtk.Button(label="Pair", halign=Gtk.Align.END)
         ok.add_css_class("dl-primary")
         box.append(help_)
+        name, password, text = self.phone.new_qr()
+        box.append(qr_picture(text))
+        box.append(Gtk.Label(wrap=True, xalign=0, max_width_chars=44, label=(
+            "Or choose \"Pair device with pairing code\" on the phone and type what it shows:")))
         box.append(Gtk.Label(label="IP address & port (e.g. 192.168.1.5:37123)", xalign=0))
         box.append(addr)
         box.append(Gtk.Label(label="Pairing code", xalign=0))
@@ -581,7 +586,41 @@ class Panel(Gtk.ApplicationWindow):
         ok.connect("clicked", go)
         addr.connect("activate", lambda *_a: code.grab_focus())
         code.connect("activate", go)
+        closed = threading.Event()
+
+        def on_close(*_a):
+            closed.set()
+            return False
+
+        def wait_for_scan():
+            def found():
+                return closed.is_set()
+            try:
+                if self.phone.pair_qr(name, password, found):
+                    GLib.idle_add(d.destroy)
+            except Exception as ex:  # noqa: BLE001 - report anything, like run()
+                self.set_status("Something went wrong: " + str(ex))
+
+        d.connect("close-request", on_close)
+        d.connect("destroy", on_close)
+        threading.Thread(target=wait_for_scan, daemon=True).start()
         d.present()
+
+
+def qr_picture(text, scale=6, quiet=4):
+    """The QR code for text as a picture: black on white with the quiet zone scanners need."""
+    qr = QrCode.encode_text(text, QrCode.Ecc.MEDIUM)
+    side = (qr.get_size() + 2 * quiet) * scale
+    pixels = bytearray()
+    for y in range(side):
+        for x in range(side):
+            dark = qr.get_module(x // scale - quiet, y // scale - quiet)  # False outside the code
+            pixels += b"\0\0\0" if dark else b"\xff\xff\xff"
+    texture = Gdk.MemoryTexture.new(side, side, Gdk.MemoryFormat.R8G8B8, GLib.Bytes.new(bytes(pixels)), side * 3)
+    picture = Gtk.Picture.new_for_paintable(texture)
+    picture.set_size_request(side, side)
+    picture.set_halign(Gtk.Align.CENTER)
+    return picture
 
 
 class DaelinkApp(Gtk.Application):
