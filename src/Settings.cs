@@ -27,6 +27,8 @@ namespace Daelink
         [DataMember(Name = "lastPlace")] public string LastPlace { get; set; }
         [DataMember(Name = "filesThumbs")] public bool FilesThumbs { get; set; }
         [DataMember(Name = "filesPreview")] public bool FilesPreview { get; set; }
+        /// <summary>Serial number of the phone last connected by cable, so another phone on the tailnet is left alone.</summary>
+        [DataMember(Name = "phoneId")] public string PhoneId { get; set; }
         [DataMember(Name = "phoneKeys")] public System.Collections.Generic.List<string> PhoneKeys;
 
         static readonly string File_ = Path.Combine(

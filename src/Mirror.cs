@@ -27,6 +27,8 @@ namespace Daelink
         public string Serial { get; private set; }
         public bool IsOpen { get { try { return proc != null && !proc.HasExited; } catch { return false; } } }
 
+        public Settings Settings => settings;
+
         public Mirror(Settings settings, Action<string> status) { this.settings = settings; this.status = status; }
 
         static string How(string serial)
