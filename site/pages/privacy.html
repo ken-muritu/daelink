@@ -19,8 +19,9 @@
   <h2>The phone app (optional)</h2>
   <ul>
     <li>It keeps its list of linked laptops on the phone and sends nothing over the internet.</li>
-    <li>Daelink on the laptop gives it Android's <code>WRITE_SECURE_SETTINGS</code> permission over adb when you open the phone. The app uses it for one thing: turning Wireless debugging on, and only after you tap <b>Keep Wireless debugging on</b>. You can switch that off in the app.</li>
+    <li>Daelink on the laptop gives it Android's <code>WRITE_SECURE_SETTINGS</code> permission over adb when you open the phone. The app uses it for one thing: turning Wireless debugging on. It does that when you tap the Wireless debugging step in its checklist, and after a restart if you chose <b>Keep Wireless debugging on</b>. You can switch that off in the app.</li>
     <li>While Wireless debugging is on, the phone accepts connections on your Wi-Fi from computers you have approved.</li>
+    <li>To keep working without the cable, Daelink also leaves a debugging port (5555) open on the phone until it restarts. Only approved computers get in.</li>
   </ul>
   <h2>This website</h2>
   <p>This site is hosted on Vercel, which keeps standard server logs. It loads fonts from Fontshare and Google Fonts. It sets no cookies and has no trackers.</p>
