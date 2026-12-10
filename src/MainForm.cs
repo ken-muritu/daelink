@@ -155,21 +155,21 @@ namespace Daelink
                 if (release == null || DateTime.UtcNow - releaseAsked > TimeSpan.FromHours(6))
                 {
                     releaseAsked = DateTime.UtcNow;
-                    release = Update.Latest() ?? release;
+                    release = Updater.Latest() ?? release;
                 }
                 var r = release;
                 string target = null, label = "";
                 try
                 {
-                    if (r != null && Update.Newer(r.Version, Update.Current))
+                    if (r != null && Updater.Newer(r.Version, Updater.Current))
                     {
-                        if (r.Has(Update.WindowsAsset)) { target = "laptop"; label = "Update Daelink to " + r.Version; }
+                        if (r.Has(Updater.WindowsAsset)) { target = "laptop"; label = "Update Daelink to " + r.Version; }
                     }
-                    else if (r != null && r.Has(Update.ApkAsset))
+                    else if (r != null && r.Has(Updater.ApkAsset))
                     {
                         var serial = Adb.AnyReady(mirror.Serial);
-                        var old = serial == null ? null : Update.PhoneVersion(serial);
-                        if (old != null && Update.Newer(r.Version, old)) { target = "phone"; label = "Update the phone app to " + r.Version; }
+                        var old = serial == null ? null : Updater.PhoneVersion(serial);
+                        if (old != null && Updater.Newer(r.Version, old)) { target = "phone"; label = "Update the phone app to " + r.Version; }
                     }
                 }
                 catch { }
@@ -196,13 +196,13 @@ namespace Daelink
                     var serial = Adb.AnyReady(mirror.Serial);
                     if (serial == null) { SetStatus("Connect the phone first, then update its app."); return; }
                     SetStatus("Updating the app on the phone...");
-                    Update.UpdatePhone(serial, r);
+                    Updater.UpdatePhone(serial, r);
                     SetStatus("The phone app is now " + r.Version + ".");
                 }
                 else if (updateTarget == "laptop")
                 {
                     SetStatus("Downloading Daelink " + r.Version + "...");
-                    Update.InstallPc(r);
+                    Updater.InstallPc(r);
                     SetStatus("Restarting Daelink...");
                     BeginInvoke(new Action(Quit));
                 }

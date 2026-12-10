@@ -35,7 +35,7 @@ namespace Daelink
 
         /// <summary>The named file, only if it comes from this project's releases and has a checksum.</summary>
         public ReleaseAsset Find(string name) => Assets?.FirstOrDefault(a => a.Name == name
-            && a.Url != null && a.Url.StartsWith(Update.Downloads, StringComparison.Ordinal)
+            && a.Url != null && a.Url.StartsWith(Updater.Downloads, StringComparison.Ordinal)
             && a.Digest != null && a.Digest.StartsWith("sha256:", StringComparison.Ordinal));
 
         public bool Has(string name) => Find(name) != null;
@@ -45,7 +45,7 @@ namespace Daelink
     /// Finds newer releases on GitHub and installs them: this PC app, and the companion app on the phone.
     /// The only request made is for this project's public "latest release"; nothing about you is sent.
     /// </summary>
-    static class Update
+    static class Updater
     {
         const string Repo = "ken-muritu/daelink";
         const string Api = "https://api.github.com/repos/" + Repo + "/releases/latest";
@@ -54,7 +54,7 @@ namespace Daelink
         public const string ApkAsset = "Daelink-companion.apk";
         const string Package = "tech.daelus.daelink";
 
-        public static string Current => typeof(Update).Assembly.GetName().Version.ToString(3);
+        public static string Current => typeof(Updater).Assembly.GetName().Version.ToString(3);
 
         public static bool Newer(string a, string b) =>
             System.Version.TryParse((a ?? "").TrimStart('v'), out var x)
