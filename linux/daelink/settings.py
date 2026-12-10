@@ -11,7 +11,7 @@ AUTOSTART = os.path.join(GLib.get_user_config_dir(), "autostart", "daelink.deskt
 DEFAULTS = {
     "sound": "pc", "title": "Phone", "keepPhoneScreenOn": False, "noNotifications": False, "noCodeCopy": False,
     "noFingerprint": False, "saveTo": None, "sendTo": None, "lastPlace": None, "filesThumbs": False,
-    "filesPreview": False, "phoneKeys": None,
+    "filesPreview": False, "phoneKeys": None, "noUpdateCheck": False,
     # Linux only: where the phone was last reached when both were on the same Wi-Fi, and which phone that was.
     "phoneAddress": None, "phoneId": None,
 }

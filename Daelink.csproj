@@ -8,7 +8,7 @@
     <RootNamespace>Daelink</RootNamespace>
     <AssemblyName>Daelink</AssemblyName>
     <ApplicationIcon>assets\daelink.ico</ApplicationIcon>
-    <Version>0.6.0</Version>
+    <Version>0.7.0</Version>
     <Product>Daelink</Product>
     <Description>Mirror and control an Android phone from Windows (scrcpy + adb).</Description>
     <Copyright>Copyright (c) 2026 Kennedy Muritu</Copyright>
@@ -17,6 +17,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Reference Include="Microsoft.VisualBasic" />
+    <Reference Include="System.IO.Compression.FileSystem" />
     <Reference Include="System.Management" />
     <Reference Include="System.Runtime.Serialization" />
     <PackageReference Include="Net.Codecrete.QrCodeGenerator" Version="3.2.1" />

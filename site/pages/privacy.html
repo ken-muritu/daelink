@@ -9,12 +9,13 @@
 <section class="sec ivory"><div class="wrap prose">
   <h2>The app</h2>
   <ul>
-    <li>Daelink connects only to the phone you link, over your own cable or network, or your own Tailscale network if you set one up.</li>
+    <li>To reach your phone, Daelink uses only your own cable or network, or your own Tailscale network if you set one up. Apart from the update check below, it connects to nothing else.</li>
     <li>It reads notifications to show them on the laptop and copy codes to your clipboard. They are not saved to disk or sent anywhere.</li>
     <li>Your settings (window title, sound choice, tick boxes) are saved on your laptop, in <code>%APPDATA%\Daelink\settings.json</code> on Windows and <code>~/.config/Daelink/settings.json</code> on Linux.</li>
     <li>Files you transfer go straight between the phone and the laptop folder you pick (a <code>Daelink</code> folder in Downloads by default), over the cable or your own network, and nowhere else.</li>
     <li>On a computer with Tailscale installed, Daelink asks it for the addresses of your online Android devices, to find your phone.</li>
-    <li>The app has no analytics, no crash reporting and no update check.</li>
+    <li>The app has no analytics and no crash reporting.</li>
+    <li><b>Update check:</b> when you open it, Daelink asks GitHub for the newest Daelink release, at most every six hours. GitHub sees your internet address and the Daelink version, as with any download. Nothing about you or your phone is sent. Untick <b>Check for updates</b> to stop it. An update is downloaded only when you click the button.</li>
   </ul>
   <h2>The phone app (optional)</h2>
   <ul>

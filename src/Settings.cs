@@ -18,6 +18,7 @@ namespace Daelink
         [DataMember(Name = "keepPhoneScreenOn")] public bool KeepPhoneScreenOn;
         [DataMember(Name = "noNotifications")] public bool NoNotifications;
         [DataMember(Name = "noCodeCopy")] public bool NoCodeCopy;
+        [DataMember(Name = "noUpdateCheck")] public bool NoUpdateCheck;
         /// <summary>Skip the fingerprint + Windows Hello check even when the companion app is on the phone.</summary>
         [DataMember(Name = "noFingerprint")] public bool NoFingerprint { get; set; }
         /// <summary>Device public keys (base64 SubjectPublicKeyInfo) of phones linked with a fingerprint.</summary>
