@@ -19,12 +19,16 @@ namespace Daelink
         readonly Label status;
         readonly IconRow links, health;
         // The panel body sits under the brand header; every control below lives in it.
-        readonly Panel body = new Panel { Location = new Point(0, 64), Size = new Size(360, 530) };
+        readonly Panel body = new Panel { Location = new Point(0, 64), Size = new Size(360, 554) };
         readonly RadioButton rbPc, rbPhone;
         readonly ToolStripMenuItem trayPc, trayPhone;
         readonly Timer refresh = new Timer { Interval = 60000 };
         readonly Timer notices = new Timer { Interval = 6000 };
         bool busy, quitting, connectedOnce, polling;
+        readonly Button updateButton;
+        Release release;          // the newest release, once GitHub has answered
+        DateTime releaseAsked;
+        string updateTarget;      // "laptop" or "phone"
         string balloonPkg;
         DateTime lastHeatWarn = DateTime.MinValue, lastBatteryWarn = DateTime.MinValue;
 
@@ -43,7 +47,7 @@ namespace Daelink
 
             Text = "Daelink";
             Icon = Program.AppIcon;
-            ClientSize = new Size(360, 594);
+            ClientSize = new Size(360, 618);
             BackColor = Brand.Ivory;
             Controls.Add(body);
             Controls.Add(Brand.Header("Your phone. On your laptop."));
@@ -88,9 +92,13 @@ namespace Daelink
                 catch (Exception ex) { SetStatus("Could not change start-up: " + ex.Message); }
             });
 
-            links = new IconRow { Location = new Point(18, 388), Size = new Size(324, 24), ForeColor = Brand.Muted };
-            health = new IconRow { Location = new Point(18, 412), Size = new Size(324, 44), ForeColor = Brand.Muted };
-            status = new Label { Location = new Point(18, 458), Size = new Size(324, 64) };
+            AddCheck("Check for updates", 382, !settings.NoUpdateCheck, v => { settings.NoUpdateCheck = !v; SaveSettings(); CheckUpdates(); });
+            updateButton = AddButton("", 18, 530, 324, InstallUpdate);
+            updateButton.Visible = false;
+
+            links = new IconRow { Location = new Point(18, 412), Size = new Size(324, 24), ForeColor = Brand.Muted };
+            health = new IconRow { Location = new Point(18, 436), Size = new Size(324, 44), ForeColor = Brand.Muted };
+            status = new Label { Location = new Point(18, 482), Size = new Size(324, 64) };
             body.Controls.AddRange(new Control[] { links, health, status });
 
             trayPc = new ToolStripMenuItem("This PC", null, (s, e) => rbPc.Checked = true);
@@ -138,6 +146,71 @@ namespace Daelink
             try { settings.Save(); } catch (Exception ex) { SetStatus("Could not save the setting: " + ex.Message); }
         }
 
+        /// <summary>Offers a newer PC app first, then a newer phone app.</summary>
+        void CheckUpdates()
+        {
+            if (settings.NoUpdateCheck) { Offer(null, ""); return; }
+            Task.Run(() =>
+            {
+                // Ask again sooner while there has been no answer.
+                if (DateTime.UtcNow - releaseAsked > (release == null ? TimeSpan.FromMinutes(10) : TimeSpan.FromHours(6)))
+                {
+                    releaseAsked = DateTime.UtcNow;
+                    release = Updater.Latest() ?? release;
+                }
+                var r = release;
+                string target = null, label = "";
+                try
+                {
+                    if (r != null && Updater.Newer(r.Version, Updater.Current))
+                    {
+                        if (r.Has(Updater.WindowsAsset)) { target = "laptop"; label = "Update Daelink to " + r.Version; }
+                    }
+                    else if (r != null && r.Has(Updater.ApkAsset))
+                    {
+                        var serial = Adb.AnyReady(mirror.Serial);
+                        var old = serial == null ? null : Updater.PhoneVersion(serial);
+                        if (old != null && Updater.Newer(r.Version, old)) { target = "phone"; label = "Update the phone app to " + r.Version; }
+                    }
+                }
+                catch { }
+                if (IsHandleCreated) BeginInvoke(new Action(() => Offer(target, label)));
+            });
+        }
+
+        void Offer(string target, string label)
+        {
+            updateTarget = target;
+            updateButton.Text = label;
+            updateButton.Visible = target != null;
+            if (target != null) Brand.Primary(updateButton);
+        }
+
+        /// <summary>Runs off the UI thread, from the update button.</summary>
+        void InstallUpdate()
+        {
+            var r = release;
+            try
+            {
+                if (updateTarget == "phone")
+                {
+                    var serial = Adb.AnyReady(mirror.Serial);
+                    if (serial == null) { SetStatus("Connect the phone first, then update its app."); return; }
+                    SetStatus("Updating the app on the phone...");
+                    Updater.UpdatePhone(serial, r);
+                    SetStatus("The phone app is now " + r.Version + ".");
+                }
+                else if (updateTarget == "laptop")
+                {
+                    SetStatus("Downloading Daelink " + r.Version + "...");
+                    Updater.InstallPc(r);
+                    SetStatus("Restarting Daelink...");
+                    BeginInvoke(new Action(Quit));
+                }
+            }
+            catch (UpdateException ex) { SetStatus(ex.Message); }
+        }
+
         protected override void OnHandleCreated(EventArgs e)
         {
             base.OnHandleCreated(e);
@@ -175,6 +248,7 @@ namespace Daelink
         public void ShowPanel(bool connect)
         {
             // The first time the panel is seen (also after a tray start) it finds the phone, like launching it does.
+            CheckUpdates();
             bool firstTime = !connectedOnce;
             connectedOnce = true;
             if (!Visible) Show();
@@ -187,7 +261,7 @@ namespace Daelink
         protected override void OnShown(EventArgs e)
         {
             base.OnShown(e);
-            if (!connectedOnce) { connectedOnce = true; Run(phone.ConnectAuto); }
+            if (!connectedOnce) { connectedOnce = true; CheckUpdates(); Run(phone.ConnectAuto); }
         }
 
         protected override void OnFormClosing(FormClosingEventArgs e)

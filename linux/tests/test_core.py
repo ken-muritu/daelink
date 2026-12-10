@@ -1,6 +1,7 @@
 """Unit tests for the parts of Daelink that need no phone and no display. Run: python3 -m unittest discover -s linux/tests"""
 import base64
 import hashlib
+import io
 import os
 import sys
 import tempfile
@@ -9,7 +10,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 
-from daelink import files_model as fm, net, notifier, p256, phone, settings  # noqa: E402
+from daelink import __version__, files_model as fm, net, notifier, p256, phone, settings, update  # noqa: E402
 
 
 class Notifications(unittest.TestCase):
@@ -217,6 +218,43 @@ class QrConnect(unittest.TestCase):
         with mock.patch.object(phone.adb, "run") as run:
             self.assertFalse(self.phone().pair_qr("daelink-abc", "secret", lambda: True))
         run.assert_not_called()
+
+
+class Updates(unittest.TestCase):
+    def asset(self, name, url=None, digest="sha256:" + "0" * 64):
+        return {"name": name, "browser_download_url": url or update.DOWNLOADS + "v9.0.0/" + name, "digest": digest}
+
+    def test_version_order(self):
+        self.assertTrue(update.newer("v0.10.0", "0.9.0"))
+        self.assertFalse(update.newer("0.7.0", "0.7.0"))
+        self.assertFalse(update.newer("nightly", "0.7.0"))
+
+    def test_only_checksummed_files_from_this_project_are_used(self):
+        r = update.parse({"tag_name": "v9.0.0", "assets": [
+            self.asset("good"), self.asset("elsewhere", url="https://example.com/x"), self.asset("unsigned", digest="")]})
+        self.assertEqual((r["version"], list(r["assets"])), ("9.0.0", ["good"]))
+        self.assertIsNone(update.parse({"message": "rate limited"}))
+
+    def test_wrong_checksum_is_refused_and_removed(self):
+        release = {"version": "9.0.0", "assets": {"f": ("u", hashlib.sha256(b"expected").hexdigest())}}
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(update, "_open", lambda _u: io.BytesIO(b"other")):
+            with self.assertRaises(update.UpdateError):
+                update.download(release, "f", d)
+            self.assertEqual(os.listdir(d), [])
+
+    def test_phone_version(self):
+        with mock.patch.object(update.adb, "shell", lambda *_a: "  versionCode=5\n    versionName=0.4.1\n"):
+            self.assertEqual(update.phone_version("x"), "0.4.1")
+        with mock.patch.object(update.adb, "shell", lambda *_a: ""):
+            self.assertIsNone(update.phone_version("x"))
+
+    def test_all_apps_carry_the_same_version(self):
+        root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
+        gradle = [f for f in ("build.gradle.kts", "build.gradle") if os.path.exists(os.path.join(root, "android", "app", f))][0]
+        with open(os.path.join(root, "Daelink.csproj"), encoding="utf-8") as f:
+            self.assertIn("<Version>%s</Version>" % __version__, f.read())
+        with open(os.path.join(root, "android", "app", gradle), encoding="utf-8") as f:
+            self.assertIn('versionName = "%s"' % __version__, f.read())
 
 
 if __name__ == "__main__":

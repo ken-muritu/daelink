@@ -13,7 +13,7 @@ gi.require_version("Gdk", "4.0")
 gi.require_version("GdkPixbuf", "2.0")
 from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk  # noqa: E402
 
-from . import APP_ID, __version__, adb, desktop, mirror as mirror_mod, net, notifier, settings as settings_mod  # noqa: E402
+from . import APP_ID, __version__, adb, desktop, mirror as mirror_mod, net, notifier, settings as settings_mod, update  # noqa: E402
 from .mirror import Mirror  # noqa: E402
 from .phone import Phone  # noqa: E402
 from .qrcodegen import QrCode  # noqa: E402
@@ -179,6 +179,9 @@ class Panel(Gtk.ApplicationWindow):
         self.transfer = None
         self.pending_copy = None
         self.buttons = []
+        self.release = None  # the newest release, once GitHub has answered
+        self.release_asked = 0.0
+        self.update_target = None  # "laptop" or "phone"
         self.hotkey_text = ""  # set once the desktop confirms the global key
 
         self.add_css_class("daelink")
@@ -261,6 +264,13 @@ class Panel(Gtk.ApplicationWindow):
                                 lambda v: (setattr(self.settings, "noCodeCopy", not v), self.save_settings())))
         body.append(self._check("Start when I log in (in the tray)", settings_mod.autostart_enabled(), start_up))
 
+        body.append(self._check("Check for updates", not self.settings.noUpdateCheck, self._set_update_check))
+
+        self.update_button = self._button("", lambda: self.run(self._install_update))
+        self.update_button.add_css_class("dl-primary")
+        self.update_button.set_visible(False)
+        body.append(self.update_button)
+
         self.links = StatusRow()
         self.health = StatusRow()
         self.status = Gtk.Label(xalign=0, yalign=0, wrap=True)
@@ -278,6 +288,67 @@ class Panel(Gtk.ApplicationWindow):
 
         GLib.timeout_add_seconds(60, self._refresh_tick)
         GLib.timeout_add_seconds(6, self._notice_tick)
+
+    # ----- updates -----
+
+    def check_updates(self):
+        """Offers a newer laptop app first, then a newer phone app."""
+        def work():
+            if self.settings.noUpdateCheck:
+                GLib.idle_add(self._offer, None, "")
+                return
+            wait = 6 * 3600 if self.release else 600  # ask again sooner while there has been no answer
+            if not self.release_asked or time.monotonic() - self.release_asked > wait:
+                self.release_asked = time.monotonic()
+                self.release = update.latest() or self.release
+            release, target, label = self.release, None, ""
+            if os.environ.get("DAELINK_DEBUG"):
+                print("update: latest=%s this=%s" % (release and release["version"], __version__),
+                      file=sys.stderr, flush=True)
+            if release is not None:
+                if update.newer(release["version"], __version__):
+                    if update.LINUX_ASSET in release["assets"]:
+                        target, label = "laptop", "Update Daelink to " + release["version"]
+                elif update.APK_ASSET in release["assets"]:
+                    serial = adb.any_ready(self.mirror.serial)
+                    old = update.phone_version(serial) if serial else None
+                    if old and update.newer(release["version"], old):
+                        target, label = "phone", "Update the phone app to " + release["version"]
+            GLib.idle_add(self._offer, target, label)
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def _offer(self, target, label):
+        self.update_target = target
+        self.update_button.set_label(label)
+        self.update_button.set_visible(target is not None)
+        return False
+
+    def _set_update_check(self, on):
+        self.settings.noUpdateCheck = not on
+        self.save_settings()
+        self.check_updates()
+
+    def _install_update(self):
+        """Runs off the UI thread, from the update button."""
+        release = self.release
+        try:
+            if self.update_target == "phone":
+                serial = adb.any_ready(self.mirror.serial)
+                if serial is None:
+                    self.set_status("Connect the phone first, then update its app.")
+                    return
+                self.set_status("Updating the app on the phone...")
+                update.update_phone(serial, release)
+                self.set_status("The phone app is now " + release["version"] + ".")
+            elif self.update_target == "laptop":
+                self.set_status("Downloading Daelink " + release["version"] + "...")
+                launcher = update.install_laptop(release)
+                self.set_status("Installed. Restarting Daelink...")
+                update.restart(launcher)
+                GLib.idle_add(self.quit)
+        except update.UpdateError as ex:
+            self.set_status(str(ex))
 
     # ----- widgets -----
 
@@ -367,6 +438,7 @@ class Panel(Gtk.ApplicationWindow):
             for b in self.buttons:
                 b.set_sensitive(True)
             self.show_info(l, h)
+            self.check_updates()
             return False
 
         threading.Thread(target=work, daemon=True).start()
@@ -483,6 +555,7 @@ class Panel(Gtk.ApplicationWindow):
 
     def show_panel(self, connect):
         """Show the panel; when connect is set and no phone window is open, find the phone too."""
+        self.check_updates()
         first = not self.connected_once
         self.connected_once = True
         self.set_visible(True)
