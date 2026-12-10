@@ -131,7 +131,7 @@ namespace Daelink
             }
             if (ConnectWirelessDebugging()) return true;
             status(ips.Count > 0 || usb != null
-                ? "Wi-Fi control is off (the phone restarted). Plug in the cable once, or use Pair over Wi-Fi."
+                ? "Wi-Fi control is off (the phone restarted). Plug in the cable once, or use Connect by QR code."
                 : "The phone was not found. Join its hotspot or the same Wi-Fi, or plug in the cable once.");
             return false;
         }

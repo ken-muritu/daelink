@@ -87,7 +87,7 @@ class Phone:
             return self.mirror.start("%s:%d" % (settings.phoneAddress, adb.PORT))
         if self._connect_wireless_debugging():
             return True
-        self.status("Wi-Fi control is off (the phone restarted). Plug in the cable once, or use Pair over Wi-Fi."
+        self.status("Wi-Fi control is off (the phone restarted). Plug in the cable once, or use Connect by QR code."
                     if ips or usb is not None else
                     "The phone was not found on this network. Join its hotspot or the same Wi-Fi, or plug in the cable once.")
         return False

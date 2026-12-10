@@ -34,21 +34,24 @@
 
 <section class="sec ivory"><div class="wrap prose">
   <h2>Connecting</h2>
-  <p>Daelink tries each way to reach the phone in turn: the <b>cable</b>, the <b>USB tethering</b> network, the phone's <b>hotspot</b>, then <b>Wi-Fi pairing</b>. On Linux it also finds the phone when both are on the same Wi-Fi network, after one connection by cable. While the cable is in, it switches the phone to network mode so you can unplug and stay linked.</p>
+  <p>Daelink tries each way to reach the phone in turn: the <b>cable</b>, the <b>USB tethering</b> network, the phone's <b>hotspot</b>, <b>Tailscale</b> (if you use it on both), then <b>Wi-Fi pairing</b>. On Linux it also finds the phone when both are on the same Wi-Fi network, after one connection by cable. While the cable is in, it switches the phone to network mode so you can unplug and stay linked.</p>
   <ul>
     <li><b>Connect by cable</b> and <b>Connect by Wi-Fi</b> force one route.</li>
     <li><b>Check / fix the connection</b> restarts adb and reconnects everything it can find.</li>
     <li><b>Turn on USB tethering</b> flips the tethering switch on the phone for you.</li>
   </ul>
 
-  <h2>Pair over Wi-Fi</h2>
+  <h2>Connect by QR code</h2>
   <p>On Android 11 or later, with the phone and laptop on the same Wi-Fi network:</p>
   <ol>
-    <li>On the phone, open Developer options › <b>Wireless debugging</b> and turn it on.</li>
-    <li>Tap <b>Pair device with pairing code</b>.</li>
-    <li>In Daelink, click <b>Pair over Wi-Fi…</b> and type the IP address, port and six-digit code shown on the phone.</li>
+    <li>On the phone, open <b>Settings › Developer options › Wireless debugging</b> and turn it on.</li>
+    <li>In Daelink, click <b>Connect by QR code…</b></li>
+    <li>On the phone, tap <b>Pair device with QR code</b> and scan the code on your screen.</li>
   </ol>
-  <p>After that, Daelink finds the phone on the network by itself, even after the phone restarts.</p>
+  <p>No camera at hand? Tap <b>Pair device with pairing code</b> instead and type the IP address, port and six-digit code into the same window.</p>
+  <p>Android turns Wireless debugging off when the phone restarts. Turn it on again and click <b>Connect by Wi-Fi</b>; there is no need to pair again.</p>
+  <h2>From another network</h2>
+  <p>Install <a href="https://tailscale.com/download">Tailscale</a> on the laptop and the phone and sign in to the same account. <b>Connect by Wi-Fi</b> then also finds the phone when the two are on different networks. After a phone restart, connect once on the same Wi-Fi first.</p>
 
   <h2>Notifications and codes</h2>
   <p>New phone notifications show up as notifications on the laptop. Click one to open that app in the phone window. One-time codes and M-Pesa transaction codes are also copied to the clipboard. Both can be turned off with a tick box in the panel.</p>
@@ -88,7 +91,7 @@
   <h3>The phone says "unauthorised"</h3>
   <p>Unlock the phone and tap Allow on the prompt. If there is no prompt, unplug and plug the cable back in.</p>
   <h3>It stopped connecting after the phone restarted</h3>
-  <p>Network mode turns off when the phone restarts. Plug in the cable once, or use Wi-Fi pairing on Android 11 and later.</p>
+  <p>Network mode turns off when the phone restarts. Plug in the cable once. Or, on Android 11 and later after pairing once, turn Wireless debugging on and click <b>Connect by Wi-Fi</b> on the same Wi-Fi.</p>
   <h3>USB tethering turned itself off</h3>
   <p>Android turns tethering off when the cable comes out or the phone restarts. Click <b>Turn on USB tethering</b>.</p>
   <h3>The phone runs hot</h3>
