@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 using System.Threading;
 
@@ -18,6 +19,7 @@ namespace Daelink
         // Make sure Wi-Fi control is listening while the cable is in, so unplugging later keeps working.
         void EnableWifiControl(Device usb)
         {
+            Remember(usb);
             foreach (var ip in Net.PhoneIPs()) if (Adb.Connect(ip)) return;
             // "adb tcpip" restarts the phone's USB stack, which turns USB tethering off and drops the PC's internet.
             // Only do it when adbd is not already listening on the port.
@@ -27,6 +29,58 @@ namespace Daelink
             Thread.Sleep(3000);
             Adb.RunWait(30000, "-s", usb.Serial, "wait-for-device");
             foreach (var ip in Net.PhoneIPs()) Adb.Connect(ip);
+        }
+
+        void Remember(Device usb)
+        {
+            var ident = Adb.Shell(usb.Serial, "getprop ro.serialno").Trim();
+            if (ident.Length == 0 || ident == mirror.Settings.PhoneId) return;
+            mirror.Settings.PhoneId = ident;
+            try { mirror.Settings.Save(); } catch { }
+        }
+
+        // True when the device is the remembered phone, or none has been remembered yet.
+        bool IsOurs(string serial)
+        {
+            var ident = mirror.Settings.PhoneId;
+            return string.IsNullOrEmpty(ident) || Adb.Shell(serial, "getprop ro.serialno").Trim() == ident;
+        }
+
+        // The phone on another network: Tailscale reaches it wherever both are, while port 5555 is open.
+        bool ConnectTailscale()
+        {
+            foreach (var ip in Net.TailscalePhoneIPs())
+            {
+                status("Looking for the phone over Tailscale...");
+                if (!Adb.Connect(ip)) continue;
+                var target = ip + ":" + Adb.Port;
+                if (IsOurs(target)) return mirror.Start(target);
+                Adb.Run("disconnect", target);
+            }
+            return false;
+        }
+
+        // A phone restart closes the fixed debugging port, which Tailscale needs: the wireless debugging port
+        // changes and is only announced on the local network. Opens it again and returns the address to use.
+        string ReopenPort(string target)
+        {
+            if (!IsOurs(target)) return target;
+            var host = target.Substring(0, target.LastIndexOf(':'));
+            // "adb tcpip" restarts adbd and can drop USB tethering, so only run it when the port is closed.
+            if (Adb.Shell(target, "getprop service.adb.tcp.port").Trim() != Adb.Port.ToString())
+            {
+                status("Turning on Wi-Fi control again...");
+                Adb.Run("-s", target, "tcpip", Adb.Port.ToString());
+            }
+            for (var i = 0; i < 4; i++)
+            {
+                Thread.Sleep(3000);
+                if (!Adb.Connect(host)) continue;
+                Adb.Run("disconnect", target);
+                return host + ":" + Adb.Port;
+            }
+            Adb.Run("connect", target);
+            return target;
         }
 
         public bool ConnectCable()
@@ -62,12 +116,12 @@ namespace Daelink
             // Drop dead network entries, then try every phone address the laptop can see.
             foreach (var d in Adb.Devices().Where(d => d.Wifi && !d.Ready)) Adb.Run("disconnect", d.Serial);
             var ips = Net.PhoneIPs();
-            if (ips.Count == 0) { status("The laptop is not on the phone hotspot or USB tether."); return false; }
             foreach (var ip in ips)
             {
                 status("Looking for the phone at " + ip + "...");
                 if (Adb.Connect(ip)) return mirror.Start(ip + ":" + Adb.Port);
             }
+            if (ConnectTailscale()) return true;
             var usb = Adb.Devices().FirstOrDefault(d => !d.Wifi && d.Ready);
             if (usb != null)
             {
@@ -76,7 +130,9 @@ namespace Daelink
                 if (net != null) return mirror.Start(net.Serial);
             }
             if (ConnectWirelessDebugging()) return true;
-            status("Wi-Fi control is off (the phone restarted). Plug in the cable once, or use Pair over Wi-Fi.");
+            status(ips.Count > 0 || usb != null
+                ? "Wi-Fi control is off (the phone restarted). Plug in the cable once, or use Connect by QR code."
+                : "The phone was not found. Join its hotspot or the same Wi-Fi, or plug in the cable once.");
             return false;
         }
 
@@ -216,19 +272,58 @@ namespace Daelink
             status("Pairing with " + hostPort + "...");
             var r = Adb.Run("pair", hostPort, code);
             if (!r.Contains("Successfully paired")) { status("Pairing failed: " + r); return false; }
-            Thread.Sleep(1500);
-            if (ConnectWirelessDebugging()) return true;
+            var host = hostPort.Substring(0, hostPort.LastIndexOf(':'));
+            for (var i = 0; i < 5; i++) // the phone takes a moment to announce itself after pairing
+            {
+                Thread.Sleep(1500);
+                if (ConnectWirelessDebugging(host, adopt: true)) return true;
+            }
             status("Paired. Now click Connect by Wi-Fi.");
             return false;
         }
 
+        /// <summary>A one-off name and password, and the text of the QR code Android's "Pair device with QR code" reads.</summary>
+        public static (string Name, string Password, string Text) NewQr()
+        {
+            string Hex(int bytes)
+            {
+                var b = new byte[bytes];
+                using (var random = RandomNumberGenerator.Create()) random.GetBytes(b);
+                return BitConverter.ToString(b).Replace("-", "").ToLowerInvariant();
+            }
+            string name = "daelink-" + Hex(4), password = Hex(8);
+            return (name, password, "WIFI:T:ADB;S:" + name + ";P:" + password + ";;");
+        }
+
+        /// <summary>Waits for the phone to scan the QR code, then pairs and connects. stop() is true once it is not wanted.</summary>
+        public bool PairQr(string name, string password, Func<bool> stop, int waitSeconds = 120)
+        {
+            var pattern = "^" + Regex.Escape(name) + @"\s+_adb-tls-pairing\._tcp\.?\s+([\d.]+:\d+)";
+            var deadline = DateTime.UtcNow.AddSeconds(waitSeconds);
+            while (!stop() && DateTime.UtcNow < deadline)
+            {
+                var found = Regex.Match(Adb.Run("mdns", "services"), pattern, RegexOptions.Multiline);
+                if (found.Success) return PairWifi(found.Groups[1].Value, password);
+                Thread.Sleep(1000);
+            }
+            if (!stop()) status("The QR code was not scanned. Check the phone and PC are on the same Wi-Fi.");
+            return false;
+        }
+
         /// <summary>Finds phones that advertise wireless debugging on the network (mDNS) and connects to the first one.</summary>
-        bool ConnectWirelessDebugging()
+        bool ConnectWirelessDebugging(string host = null, bool adopt = false)
         {
             foreach (Match m in Regex.Matches(Adb.Run("mdns", "services"), @"_adb-tls-connect\._tcp\.?\s+([\d.]+:\d+)"))
             {
                 var target = m.Groups[1].Value;
-                if (Adb.Run("connect", target).Contains("connected to")) return mirror.Start(target);
+                if (host != null && !target.StartsWith(host + ":", StringComparison.Ordinal)) continue;
+                // The first attempt often fails while the phone is still checking this PC's key; try again.
+                if (Adb.Run("connect", target).Contains("connected to") || Adb.Run("connect", target).Contains("connected to"))
+                {
+                    if (adopt) // the person just paired this phone, so it is now the one to remember
+                        Remember(new Device { Serial = target });
+                    return mirror.Start(ReopenPort(target));
+                }
             }
             return false;
         }

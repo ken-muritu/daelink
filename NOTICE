@@ -11,3 +11,10 @@ The release zip also contains third-party software, unmodified, in the scrcpy-wi
   in the official scrcpy release.
 
 Daelink starts these programs as separate processes; it does not link to them.
+
+Daelink draws its QR codes with:
+
+- QR Code generator library (linux/daelink/qrcodegen.py), Copyright (c) Project Nayuki, MIT License.
+  https://www.nayuki.io/page/qr-code-generator-library
+- Net.Codecrete.QrCodeGenerator (QrCodeGenerator.dll in the Windows zip), Copyright (c) Manuel Bleichenbacher
+  and Project Nayuki, MIT License. https://github.com/manuelbl/QrCodeGenerator

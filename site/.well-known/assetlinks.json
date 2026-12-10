@@ -1,0 +1,14 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "tech.daelus.daelink",
+      "sha256_cert_fingerprints": [
+        "32:9F:86:8A:CC:64:04:0F:A3:CF:91:7A:4E:6B:87:A4:85:08:13:7D:85:C3:2D:88:15:16:F9:23:16:45:2C:4C"
+      ]
+    }
+  }
+]

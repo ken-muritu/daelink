@@ -2,6 +2,8 @@
 The phone is the default gateway on its USB tether and Wi-Fi hotspot networks.
 Read straight from the kernel (/sys/class/net and /proc/net/route): no NetworkManager needed.
 """
+import json
+import subprocess
 import os
 import socket
 import struct
@@ -107,6 +109,19 @@ def _interfaces():
         return [n for n in sorted(os.listdir(SYS)) if n != "lo" and _up(n)]
     except OSError:
         return []
+
+
+def tailscale_phone_ips(status_json=None):
+    """IPv4 addresses of the Android devices that are online in this laptop's Tailscale network."""
+    try:
+        if status_json is None:
+            status_json = subprocess.run(["tailscale", "status", "--json"], capture_output=True,
+                                         text=True, timeout=5).stdout
+        peers = (json.loads(status_json).get("Peer") or {}).values()
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return []
+    return [ip for p in peers if p.get("OS") == "android" and p.get("Online")
+            for ip in p.get("TailscaleIPs", []) if "." in ip]
 
 
 def phone_ips(tether_only=False):

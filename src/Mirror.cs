@@ -27,6 +27,8 @@ namespace Daelink
         public string Serial { get; private set; }
         public bool IsOpen { get { try { return proc != null && !proc.HasExited; } catch { return false; } } }
 
+        public Settings Settings => settings;
+
         public Mirror(Settings settings, Action<string> status) { this.settings = settings; this.status = status; }
 
         static string How(string serial)
@@ -40,6 +42,9 @@ namespace Daelink
         {
             if (IsOpen) { status("The phone window is already open."); return true; }
             if (!Security.Confirm(serial, settings, status)) return false;
+            // Lets the phone app keep Wireless debugging on after a restart, if the user switches that on there.
+            // Does nothing when the app is not installed.
+            Adb.Run("-s", serial, "shell", "pm", "grant", "tech.daelus.daelink", "android.permission.WRITE_SECURE_SETTINGS");
             var how = How(serial);
             status("Opening the phone screen over " + how + "...");
             Serial = serial;

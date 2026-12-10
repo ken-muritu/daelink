@@ -1,6 +1,7 @@
 package tech.daelus.daelink
 
 import android.app.AlertDialog
+import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
 import android.os.Bundle
@@ -32,6 +33,10 @@ class MainActivity : AppCompatActivity() {
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(24), dp(48), dp(24), dp(24)) }
         col.addView(text("Daelink", 30f, ivory, true))
         col.addView(text("Your phone, on your laptop.", 16f, brass).apply { setPadding(0, dp(4), 0, dp(28)) })
+        col.addView(Button(this).apply {
+            text = "Connect without a cable"; isAllCaps = false
+            setOnClickListener { startActivity(Intent(this@MainActivity, SetupActivity::class.java)) }
+        })
         col.addView(text("TRUSTED LAPTOPS", 12f, muted, true).apply { typeface = Typeface.MONOSPACE })
 
         val pcs = Trust.list(this)

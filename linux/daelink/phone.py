@@ -1,5 +1,6 @@
 """Finding the phone, Wi-Fi control, tethering and the health line. All calls block; run them off the UI thread."""
 import re
+import secrets
 import time
 
 from . import adb, net
@@ -64,6 +65,8 @@ class Phone:
                 return self.mirror.start("%s:%d" % (ip, adb.PORT))
         usb = next((d for d in adb.devices() if not d.wifi and d.ready), None)
         settings = self.mirror.settings
+        if self._connect_tailscale():
+            return True
         if usb is not None:
             self._enable_wifi_control(usb)
             wifi = next((d for d in adb.devices() if d.wifi and d.ready), None)
@@ -84,7 +87,7 @@ class Phone:
             return self.mirror.start("%s:%d" % (settings.phoneAddress, adb.PORT))
         if self._connect_wireless_debugging():
             return True
-        self.status("Wi-Fi control is off (the phone restarted). Plug in the cable once, or use Pair over Wi-Fi."
+        self.status("Wi-Fi control is off (the phone restarted). Plug in the cable once, or use Connect by QR code."
                     if ips or usb is not None else
                     "The phone was not found on this network. Join its hotspot or the same Wi-Fi, or plug in the cable once.")
         return False
@@ -251,16 +254,86 @@ class Phone:
         if "Successfully paired" not in r:
             self.status("Pairing failed: " + r)
             return False
-        time.sleep(1.5)
-        if self._connect_wireless_debugging():
-            return True
+        host = host_port.rsplit(":", 1)[0]
+        for _ in range(5):  # the phone takes a moment to announce itself after pairing
+            time.sleep(1.5)
+            if self._connect_wireless_debugging(host, adopt=True):
+                return True
         self.status("Paired. Now click Connect by Wi-Fi.")
         return False
 
-    def _connect_wireless_debugging(self):
+    @staticmethod
+    def new_qr():
+        """A one-off name and password, and the text of the QR code Android's "Pair device with QR code" reads."""
+        name, password = "daelink-" + secrets.token_hex(4), secrets.token_hex(8)
+        return name, password, "WIFI:T:ADB;S:%s;P:%s;;" % (name, password)
+
+    def pair_qr(self, name, password, stop, wait=120):
+        """Waits for the phone to scan the QR code, then pairs and connects. stop() is true once it is not wanted."""
+        pattern = r"^%s\s+_adb-tls-pairing\._tcp\.?\s+([\d.]+:\d+)" % re.escape(name)
+        deadline = time.monotonic() + wait
+        while not stop() and time.monotonic() < deadline:
+            found = re.search(pattern, adb.run("mdns", "services"), re.MULTILINE)
+            if found:
+                return self.pair_wifi(found.group(1), password)
+            time.sleep(1)
+        if not stop():
+            self.status("The QR code was not scanned. Check the phone and laptop are on the same Wi-Fi.")
+        return False
+
+    def _connect_tailscale(self):
+        """Reaches the phone over Tailscale from any network. Skips a device that is not the remembered phone."""
+        ident = self.mirror.settings.phoneId
+        for ip in net.tailscale_phone_ips():
+            self.status("Looking for the phone at " + ip + " (Tailscale)...")
+            if not adb.connect(ip):
+                continue
+            target = "%s:%d" % (ip, adb.PORT)
+            if ident and adb.shell(target, "getprop ro.serialno").strip() != ident:
+                adb.run("disconnect", target)
+                continue
+            return self.mirror.start(target)
+        return False
+
+    def _connect_wireless_debugging(self, host=None, adopt=False):
         """Finds phones that advertise wireless debugging on the network (mDNS) and connects to the first one."""
         for m in re.finditer(r"_adb-tls-connect\._tcp\.?\s+([\d.]+:\d+)", adb.run("mdns", "services")):
             target = m.group(1)
-            if "connected to" in adb.run("connect", target):
-                return self.mirror.start(target)
+            if host and target.rsplit(":", 1)[0] != host:
+                continue
+            # The first attempt often fails while the phone is still checking this laptop's key; try again.
+            if "connected to" in adb.run("connect", target) or "connected to" in adb.run("connect", target):
+                if adopt:  # the person just paired this phone, so it is now the one to remember
+                    self._remember(target)
+                return self.mirror.start(self._reopen_port(target))
         return False
+
+    def _remember(self, target):
+        ident = adb.shell(target, "getprop ro.serialno").strip()
+        if not ident:
+            return
+        settings = self.mirror.settings
+        settings.phoneId, settings.phoneAddress = ident, target.rsplit(":", 1)[0]
+        try:
+            settings.save()
+        except OSError:
+            pass
+
+    def _reopen_port(self, target):
+        """A phone restart closes the fixed debugging port, which Tailscale needs: the wireless debugging port
+        changes and is only announced on the local network. Opens it again and returns the address to use."""
+        ident = self.mirror.settings.phoneId
+        if ident and adb.shell(target, "getprop ro.serialno").strip() != ident:
+            return target
+        host = target.rsplit(":", 1)[0]
+        # "adb tcpip" restarts adbd and can drop USB tethering, so only run it when the port is closed.
+        if adb.shell(target, "getprop service.adb.tcp.port").strip() != str(adb.PORT):
+            self.status("Turning on Wi-Fi control again...")
+            adb.run("-s", target, "tcpip", str(adb.PORT))
+        for _ in range(4):
+            time.sleep(3)
+            if adb.connect(host):
+                adb.run("disconnect", target)
+                return "%s:%d" % (host, adb.PORT)
+        adb.run("connect", target)
+        return target

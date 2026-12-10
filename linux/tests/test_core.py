@@ -5,10 +5,11 @@ import os
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 
-from daelink import files_model as fm, net, notifier, p256, settings  # noqa: E402
+from daelink import files_model as fm, net, notifier, p256, phone, settings  # noqa: E402
 
 
 class Notifications(unittest.TestCase):
@@ -144,6 +145,78 @@ class Files(unittest.TestCase):
         a, b = fm.Entry("/x/a.jpg", False, 10, 100), fm.Entry("/x/a.jpg", False, 11, 100)
         self.assertNotEqual(fm.thumb_key(a), fm.thumb_key(b))
         self.assertEqual(len(fm.thumb_key(a)), 20)
+
+
+class WifiRecovery(unittest.TestCase):
+    def reopen(self, ident, serial, connects, port=""):
+        mirror = mock.Mock()
+        mirror.settings.phoneId = ident
+        with mock.patch.object(phone.adb, "shell", side_effect=lambda _, c: port if "tcp.port" in c else serial), \
+                mock.patch.object(phone.adb, "run") as run, \
+                mock.patch.object(phone.adb, "connect", **({"side_effect": connects} if isinstance(connects, list)
+                                                        else {"return_value": connects})), \
+                mock.patch.object(phone.time, "sleep"):
+            return phone.Phone(mirror, lambda _: None)._reopen_port("10.0.0.5:34729"), run.call_args_list
+
+    def test_reopens_the_fixed_port(self):
+        target, calls = self.reopen("ABC", "ABC", True)
+        self.assertEqual(target, "10.0.0.5:5555")
+        self.assertIn(mock.call("-s", "10.0.0.5:34729", "tcpip", "5555"), calls)
+
+    def test_keeps_an_open_port(self):
+        target, calls = self.reopen("ABC", "ABC", True, port="5555")
+        self.assertEqual(target, "10.0.0.5:5555")
+        self.assertNotIn(mock.call("-s", "10.0.0.5:34729", "tcpip", "5555"), calls)
+
+    def test_waits_for_a_slow_phone(self):
+        target, _ = self.reopen("ABC", "ABC", [False, False, True])
+        self.assertEqual(target, "10.0.0.5:5555")
+
+    def test_leaves_another_phone_alone(self):
+        target, calls = self.reopen("ABC", "XYZ", True)
+        self.assertEqual((target, calls), ("10.0.0.5:34729", []))
+
+    def test_falls_back_when_the_port_does_not_answer(self):
+        target, calls = self.reopen("ABC", "ABC", False)
+        self.assertEqual(target, "10.0.0.5:34729")
+        self.assertIn(mock.call("connect", "10.0.0.5:34729"), calls)
+
+
+class WirelessDebugging(unittest.TestCase):
+    def test_retries_a_refused_first_connect(self):
+        mirror = mock.Mock()
+        mirror.settings.phoneId = "ABC"
+        found = "adb-ABC\t_adb-tls-connect._tcp\t10.0.0.5:34729"
+        answers = [found, "failed to connect", "connected to 10.0.0.5:34729"]
+        p = phone.Phone(mirror, lambda _: None)
+        with mock.patch.object(phone.adb, "run", side_effect=answers), \
+                mock.patch.object(p, "_reopen_port", return_value="10.0.0.5:5555"):
+            p._connect_wireless_debugging()
+        mirror.start.assert_called_once_with("10.0.0.5:5555")
+
+
+class QrConnect(unittest.TestCase):
+    def phone(self):
+        return phone.Phone(mock.Mock(), lambda _: None)
+
+    def test_qr_text_and_a_new_secret_each_time(self):
+        name, password, text = phone.Phone.new_qr()
+        self.assertEqual(text, "WIFI:T:ADB;S:%s;P:%s;;" % (name, password))
+        self.assertNotEqual(password, phone.Phone.new_qr()[1])
+
+    def test_pairs_only_with_the_phone_that_scanned_this_code(self):
+        p = self.phone()
+        listing = ("daelink-other\t_adb-tls-pairing._tcp\t10.0.0.9:1111\n"
+                   "daelink-abc\t_adb-tls-pairing._tcp\t10.0.0.5:2222")
+        with mock.patch.object(phone.adb, "run", return_value=listing), \
+                mock.patch.object(p, "pair_wifi", return_value=True) as pair:
+            self.assertTrue(p.pair_qr("daelink-abc", "secret", lambda: False))
+        pair.assert_called_once_with("10.0.0.5:2222", "secret")
+
+    def test_stops_when_the_window_closes(self):
+        with mock.patch.object(phone.adb, "run") as run:
+            self.assertFalse(self.phone().pair_qr("daelink-abc", "secret", lambda: True))
+        run.assert_not_called()
 
 
 if __name__ == "__main__":

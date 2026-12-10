@@ -30,8 +30,11 @@ Site: https://daelink.daelus.co.ke
   PC clipboard the moment they arrive. Turn it off with one tick box.
 - **Ctrl+Alt+P** anywhere shows or hides the phone window.
 - **Transfer files** moves files both ways. Browse the phone (Camera, Screenshots, Downloads, WhatsApp, SD card or any folder), tick what you want, pick the laptop folder, then copy or move. To send, add files or folders, or drop them on the panel, then pick the phone folder. Moves delete the original only after the copy is checked by size; laptop originals go to the Recycle Bin. Photos sent to the phone show up in its Gallery. You can also drag files out of the phone list into Explorer. It works like File Explorer: search as you type (Enter searches subfolders or the whole phone), filter by type, a Recent view, thumbnails, a preview pane (Alt+P) for photos, videos, PDFs and text, back/forward/up, sorting, F2 rename, Del delete, Ctrl+Shift+N new folder, and Ctrl+C / Ctrl+V.
-- **Pair over Wi-Fi** (Android 11+, same Wi-Fi network): pair once with the code from *Wireless debugging*, then connect
-  with no cable, even after the phone restarts.
+- **Connect by QR code** (Android 11+, same Wi-Fi network): on the phone open *Wireless debugging* › *Pair device with QR
+  code* and scan the code on screen. No cable and no typing; the typed pairing code still works too. After a phone
+  restart, turn Wireless debugging on and connect again without re-pairing.
+- **Over Tailscale:** with Tailscale on the laptop and the phone, **Connect by Wi-Fi** also finds the phone on another
+  network, as long as it has not restarted.
 - **Heat and battery alerts** when the phone reaches 45 °C or drops to 15%.
 - **Fingerprint-confirmed linking** (optional, with the Daelink companion app for Android): a new laptop is only
   trusted after Windows Hello on the PC and your fingerprint (or screen lock) on the phone. The phone signs a one-time
@@ -71,7 +74,8 @@ and its adb. See [linux/README.md](linux/README.md) for what it needs and how it
 
 ## Notes
 
-- After the phone restarts, Wi-Fi control is off until you plug in the cable once.
+- After the phone restarts, Wi-Fi control is off. Plug in the cable once, or (Android 11+, after pairing once) turn
+  Wireless debugging on and connect on the same Wi-Fi. Daelink then reopens port 5555, so Tailscale works again.
 - Once Wi-Fi control is on, Android stops answering adb on the cable itself. Daelink then uses the USB-tether address.
 - Unplugging the cable or restarting the phone turns USB tethering off. Click **Turn on USB tethering** to turn it on again.
 
