@@ -43,6 +43,9 @@ class Mirror:
             return True
         if not security.confirm(serial, self.settings, self.status):
             return False
+        # Lets the phone app keep Wireless debugging on after a restart, if the user switches that on there.
+        # Does nothing when the app is not installed.
+        adb.run("-s", serial, "shell", "pm", "grant", "tech.daelus.daelink", "android.permission.WRITE_SECURE_SETTINGS")
         via = how(serial)
         self.status("Opening the phone screen over " + via + "...")
         self.serial = serial

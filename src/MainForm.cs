@@ -334,7 +334,7 @@ namespace Daelink
         {
             using (var f = new Form
             {
-                Text = "Connect by QR code", ClientSize = new Size(360, 540), FormBorderStyle = FormBorderStyle.FixedDialog,
+                Text = "Connect by QR code", ClientSize = new Size(360, 580), FormBorderStyle = FormBorderStyle.FixedDialog,
                 StartPosition = FormStartPosition.CenterParent, MaximizeBox = false, MinimizeBox = false, Font = Font, TopMost = true,
             })
             {
@@ -352,14 +352,28 @@ namespace Daelink
                 };
                 var or = new Label
                 {
-                    Location = new Point(14, 310), Size = new Size(332, 40),
+                    Location = new Point(14, 350), Size = new Size(332, 40),
                     Text = "Or choose \"Pair device with pairing code\" on the phone and type what it shows:",
                 };
-                var addr = new TextBox { Location = new Point(14, 374), Width = 332 };
-                var code = new TextBox { Location = new Point(14, 440), Width = 160 };
-                var l1 = new Label { Text = "IP address & port (e.g. 192.168.1.5:37123)", Location = new Point(14, 354), AutoSize = true };
-                var l2 = new Label { Text = "Pairing code", Location = new Point(14, 420), AutoSize = true };
-                var ok = new Button { Text = "Pair", Location = new Point(246, 494), Size = new Size(100, 32), DialogResult = DialogResult.OK };
+                var addr = new TextBox { Location = new Point(14, 414), Width = 332 };
+                var code = new TextBox { Location = new Point(14, 480), Width = 160 };
+                var l1 = new Label { Text = "IP address & port (e.g. 192.168.1.5:37123)", Location = new Point(14, 394), AutoSize = true };
+                var l2 = new Label { Text = "Pairing code", Location = new Point(14, 460), AutoSize = true };
+                var ok = new Button { Text = "Pair", Location = new Point(246, 534), Size = new Size(100, 32), DialogResult = DialogResult.OK };
+                // The second code is for the camera: it opens the phone app's setup checklist.
+                var setup = new Button { Location = new Point(14, 308), Size = new Size(332, 32), Text = "New phone? Show the setup code" };
+                var firstHelp = help.Text;
+                var showingSetup = false;
+                setup.Click += (s, e) =>
+                {
+                    showingSetup = !showingSetup;
+                    help.Text = showingSetup ? "Scan this with the phone's normal camera. It opens a checklist for the phone's settings." : firstHelp;
+                    setup.Text = showingSetup ? "Back to the connect code" : "New phone? Show the setup code";
+                    var old = picture.Image;
+                    picture.Image = QrImage(showingSetup ? "https://daelink.daelus.co.ke/connect" : qr.Text);
+                    old.Dispose();
+                };
+                f.Controls.Add(setup);
                 f.Controls.AddRange(new Control[] { help, picture, or, l1, addr, l2, code, ok });
                 f.AcceptButton = ok;
                 f.BackColor = Brand.Ivory;

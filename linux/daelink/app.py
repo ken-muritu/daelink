@@ -565,7 +565,21 @@ class Panel(Gtk.ApplicationWindow):
         ok.add_css_class("dl-primary")
         box.append(help_)
         name, password, text = self.phone.new_qr()
-        box.append(qr_picture(text))
+        picture = qr_picture(text)
+        box.append(picture)
+        setup = Gtk.ToggleButton(label="New phone? Show the setup code")
+
+        def swap(button):
+            if button.get_active():
+                help_.set_label("Scan this with the phone's normal camera. It opens a checklist for the phone's settings.")
+            else:
+                help_.set_label(first_help)
+            picture.set_paintable(qr_picture(SETUP_URL if button.get_active() else text).get_paintable())
+            button.set_label("Back to the connect code" if button.get_active() else "New phone? Show the setup code")
+
+        first_help = help_.get_label()
+        setup.connect("toggled", swap)
+        box.append(setup)
         box.append(Gtk.Label(wrap=True, xalign=0, max_width_chars=44, label=(
             "Or choose \"Pair device with pairing code\" on the phone and type what it shows:")))
         box.append(Gtk.Label(label="IP address & port (e.g. 192.168.1.5:37123)", xalign=0))
@@ -605,6 +619,9 @@ class Panel(Gtk.ApplicationWindow):
         d.connect("destroy", on_close)
         threading.Thread(target=wait_for_scan, daemon=True).start()
         d.present()
+
+
+SETUP_URL = "https://daelink.daelus.co.ke/connect"
 
 
 def qr_picture(text, scale=6, quiet=4):
