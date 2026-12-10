@@ -292,12 +292,13 @@ class Panel(Gtk.ApplicationWindow):
     # ----- updates -----
 
     def check_updates(self):
-        """Offers a newer laptop app first, then a newer phone app. Asks GitHub at most every six hours."""
+        """Offers a newer laptop app first, then a newer phone app."""
         def work():
             if self.settings.noUpdateCheck:
                 GLib.idle_add(self._offer, None, "")
                 return
-            if self.release is None or time.monotonic() - self.release_asked > 6 * 3600:
+            wait = 6 * 3600 if self.release else 600  # ask again sooner while there has been no answer
+            if not self.release_asked or time.monotonic() - self.release_asked > wait:
                 self.release_asked = time.monotonic()
                 self.release = update.latest() or self.release
             release, target, label = self.release, None, ""

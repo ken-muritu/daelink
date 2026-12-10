@@ -146,13 +146,14 @@ namespace Daelink
             try { settings.Save(); } catch (Exception ex) { SetStatus("Could not save the setting: " + ex.Message); }
         }
 
-        /// <summary>Offers a newer PC app first, then a newer phone app. Asks GitHub at most every six hours.</summary>
+        /// <summary>Offers a newer PC app first, then a newer phone app.</summary>
         void CheckUpdates()
         {
             if (settings.NoUpdateCheck) { Offer(null, ""); return; }
             Task.Run(() =>
             {
-                if (release == null || DateTime.UtcNow - releaseAsked > TimeSpan.FromHours(6))
+                // Ask again sooner while there has been no answer.
+                if (DateTime.UtcNow - releaseAsked > (release == null ? TimeSpan.FromMinutes(10) : TimeSpan.FromHours(6)))
                 {
                     releaseAsked = DateTime.UtcNow;
                     release = Updater.Latest() ?? release;
