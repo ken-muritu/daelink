@@ -277,7 +277,8 @@ class Phone:
         """Finds phones that advertise wireless debugging on the network (mDNS) and connects to the first one."""
         for m in re.finditer(r"_adb-tls-connect\._tcp\.?\s+([\d.]+:\d+)", adb.run("mdns", "services")):
             target = m.group(1)
-            if "connected to" in adb.run("connect", target):
+            # The first attempt often fails while the phone is still checking this laptop's key; try again.
+            if "connected to" in adb.run("connect", target) or "connected to" in adb.run("connect", target):
                 return self.mirror.start(self._reopen_port(target))
         return False
 
@@ -287,12 +288,15 @@ class Phone:
         ident = self.mirror.settings.phoneId
         if ident and adb.shell(target, "getprop ro.serialno").strip() != ident:
             return target
-        self.status("Turning on Wi-Fi control again...")
-        adb.run("-s", target, "tcpip", str(adb.PORT))
-        time.sleep(3)
         host = target.rsplit(":", 1)[0]
-        if adb.connect(host):
-            adb.run("disconnect", target)
-            return "%s:%d" % (host, adb.PORT)
+        # "adb tcpip" restarts adbd and can drop USB tethering, so only run it when the port is closed.
+        if adb.shell(target, "getprop service.adb.tcp.port").strip() != str(adb.PORT):
+            self.status("Turning on Wi-Fi control again...")
+            adb.run("-s", target, "tcpip", str(adb.PORT))
+        for _ in range(4):
+            time.sleep(3)
+            if adb.connect(host):
+                adb.run("disconnect", target)
+                return "%s:%d" % (host, adb.PORT)
         adb.run("connect", target)
         return target

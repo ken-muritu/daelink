@@ -148,12 +148,13 @@ class Files(unittest.TestCase):
 
 
 class WifiRecovery(unittest.TestCase):
-    def reopen(self, ident, serial, connects):
+    def reopen(self, ident, serial, connects, port=""):
         mirror = mock.Mock()
         mirror.settings.phoneId = ident
-        with mock.patch.object(phone.adb, "shell", return_value=serial), \
+        with mock.patch.object(phone.adb, "shell", side_effect=lambda _, c: port if "tcp.port" in c else serial), \
                 mock.patch.object(phone.adb, "run") as run, \
-                mock.patch.object(phone.adb, "connect", return_value=connects), \
+                mock.patch.object(phone.adb, "connect", **({"side_effect": connects} if isinstance(connects, list)
+                                                        else {"return_value": connects})), \
                 mock.patch.object(phone.time, "sleep"):
             return phone.Phone(mirror, lambda _: None)._reopen_port("10.0.0.5:34729"), run.call_args_list
 
@@ -161,6 +162,15 @@ class WifiRecovery(unittest.TestCase):
         target, calls = self.reopen("ABC", "ABC", True)
         self.assertEqual(target, "10.0.0.5:5555")
         self.assertIn(mock.call("-s", "10.0.0.5:34729", "tcpip", "5555"), calls)
+
+    def test_keeps_an_open_port(self):
+        target, calls = self.reopen("ABC", "ABC", True, port="5555")
+        self.assertEqual(target, "10.0.0.5:5555")
+        self.assertNotIn(mock.call("-s", "10.0.0.5:34729", "tcpip", "5555"), calls)
+
+    def test_waits_for_a_slow_phone(self):
+        target, _ = self.reopen("ABC", "ABC", [False, False, True])
+        self.assertEqual(target, "10.0.0.5:5555")
 
     def test_leaves_another_phone_alone(self):
         target, calls = self.reopen("ABC", "XYZ", True)
@@ -170,6 +180,19 @@ class WifiRecovery(unittest.TestCase):
         target, calls = self.reopen("ABC", "ABC", False)
         self.assertEqual(target, "10.0.0.5:34729")
         self.assertIn(mock.call("connect", "10.0.0.5:34729"), calls)
+
+
+class WirelessDebugging(unittest.TestCase):
+    def test_retries_a_refused_first_connect(self):
+        mirror = mock.Mock()
+        mirror.settings.phoneId = "ABC"
+        found = "adb-ABC\t_adb-tls-connect._tcp\t10.0.0.5:34729"
+        answers = [found, "failed to connect", "connected to 10.0.0.5:34729"]
+        p = phone.Phone(mirror, lambda _: None)
+        with mock.patch.object(phone.adb, "run", side_effect=answers), \
+                mock.patch.object(p, "_reopen_port", return_value="10.0.0.5:5555"):
+            p._connect_wireless_debugging()
+        mirror.start.assert_called_once_with("10.0.0.5:5555")
 
 
 if __name__ == "__main__":
