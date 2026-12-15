@@ -152,17 +152,15 @@ namespace Daelink
             box.Controls.Add(Wrap("Windows user name (the folder name under C:\\Users)"));
             box.Controls.Add(user);
             var show = new Button { Text = "3. Show the setup line", Size = new Size(340, 36) };
-            var line = new TextBox { Width = 340, Height = 64, Multiline = true, WordWrap = true, ReadOnly = true, Visible = false };
-            var copy = new Button { Text = "Copy the line", Size = new Size(340, 32), Visible = false };
+            var line = new TextBox { Width = 340, Height = 64, Multiline = true, WordWrap = true, ReadOnly = true };
+            var reveal = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Margin = Padding.Empty, Visible = false };
+            var copy = new Button { Text = "Copy the line", Size = new Size(340, 32) };
+            reveal.Controls.Add(line);
+            reveal.Controls.Add(copy);
             var help = Wrap("");
             box.Controls.Add(show);
-            box.Controls.Add(line);
-            box.Controls.Add(copy);
+            box.Controls.Add(reveal);
             box.Controls.Add(help);
-            box.Controls.SetChildIndex(show, box.Controls.Count - 4);
-            box.Controls.SetChildIndex(line, box.Controls.Count - 3);
-            box.Controls.SetChildIndex(copy, box.Controls.Count - 2);
-            box.Controls.SetChildIndex(help, box.Controls.Count - 1);
             Brand.Apply(box);
             Brand.Primary(show);
 
@@ -177,7 +175,7 @@ namespace Daelink
                 { help.Text = ex.Message; return; }
                 show.Visible = false;
                 line.Text = srv.Line();
-                line.Visible = copy.Visible = true;
+                reveal.Visible = true;
                 help.Text = "On the Windows laptop: Start menu, type PowerShell, right-click it, Run as administrator. " +
                             "Paste the line, press Enter. This window finishes by itself when it works.";
                 var peer = ts.Peers.FirstOrDefault(p => p.Ip == host);
