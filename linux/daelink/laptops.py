@@ -1,0 +1,296 @@
+"""Other laptops: pair a Windows laptop once, then open its terminal or full desktop from here.
+
+Everything goes over Tailscale (a private link, nothing exposed to the internet) with key-only SSH and Remote Desktop.
+No GTK in this module, so it can be tested and used from the command line (`daelink laptop ...`).
+"""
+import http.server
+import json
+import os
+import re
+import shutil
+import socket
+import subprocess
+import threading
+
+CONFIG = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "Daelink")
+FILE = os.path.join(CONFIG, "laptops.json")
+KEY = os.path.join(CONFIG, "laptop_key")
+SETUP_SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "setup.ps1")
+RDP_PORTS = (3389, 3390)
+HOST_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.\-]{0,252}$")
+USER_RE = re.compile(r"^[^\s\"'`;&|<>$\\/:*?]{1,64}$")
+PUBKEY_RE = re.compile(r"^ssh-ed25519 [A-Za-z0-9+/=]+( [\w.@\-]+)?$")
+
+
+def _run(cmd, timeout=10):
+    try:
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+
+
+# ---- Tailscale ----------------------------------------------------------------------------------------------
+
+def parse_tailscale(status_json):
+    """What Daelink needs from `tailscale status --json`: our own address and the other devices."""
+    try:
+        data = json.loads(status_json)
+    except (TypeError, ValueError):
+        return {"signed_in": False, "ip": None, "peers": []}
+    ips = [i for i in (data.get("Self") or {}).get("TailscaleIPs", []) if "." in i]
+    peers = []
+    for p in (data.get("Peer") or {}).values():
+        v4 = [i for i in p.get("TailscaleIPs", []) if "." in i]
+        if v4:
+            peers.append({"name": (p.get("HostName") or p.get("DNSName") or v4[0]).split(".")[0], "ip": v4[0],
+                          "os": (p.get("OS") or "").lower(), "online": bool(p.get("Online"))})
+    return {"signed_in": data.get("BackendState") == "Running" and bool(ips), "ip": ips[0] if ips else None,
+            "peers": peers}
+
+
+def tailscale():
+    """{"installed", "signed_in", "ip", "peers"} for this laptop."""
+    if not shutil.which("tailscale"):
+        return {"installed": False, "signed_in": False, "ip": None, "peers": []}
+    r = _run(["tailscale", "status", "--json"], 6)
+    out = parse_tailscale(r.stdout if r else "")
+    out["installed"] = True
+    return out
+
+
+def windows_peers(ts):
+    return [p for p in ts["peers"] if p["os"] == "windows"]
+
+
+# ---- saved laptops ------------------------------------------------------------------------------------------
+
+def load(file=None):
+    try:
+        with open(file or FILE, encoding="utf-8") as f:
+            data = json.load(f)
+        return [x for x in data if isinstance(x, dict) and HOST_RE.match(str(x.get("host", "")))
+                and USER_RE.match(str(x.get("user", ""))) and x.get("name")]
+    except (OSError, ValueError, TypeError):
+        return []
+
+
+def save(items, file=None):
+    file = file or FILE
+    os.makedirs(os.path.dirname(file), mode=0o700, exist_ok=True)
+    tmp = file + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(items, f, indent=1)
+    os.replace(tmp, file)
+
+
+def add(name, user, host, file=None):
+    if not HOST_RE.match(host or ""):
+        raise ValueError("That address does not look right.")
+    if not USER_RE.match(user or ""):
+        raise ValueError("Type the Windows user name exactly as it appears on that laptop.")
+    items = [x for x in load(file) if x["name"] != name]
+    items.append({"name": name or host, "user": user, "host": host})
+    save(items, file)
+
+
+def remove(name, file=None):
+    save([x for x in load(file) if x["name"] != name], file)
+
+
+# ---- key + setup line ---------------------------------------------------------------------------------------
+
+def ensure_key():
+    """This laptop's public key for controlling others (made once, private half never leaves ~/.config/Daelink)."""
+    os.makedirs(CONFIG, mode=0o700, exist_ok=True)
+    if not os.path.exists(KEY):
+        r = _run(["ssh-keygen", "-t", "ed25519", "-N", "", "-C", "daelink-" + socket.gethostname(), "-f", KEY], 20)
+        if not r or r.returncode != 0:
+            raise RuntimeError("Could not make a key: is OpenSSH installed? (sudo apt install openssh-client)")
+    with open(KEY + ".pub", encoding="utf-8") as f:
+        pub = f.read().strip()
+    if not PUBKEY_RE.match(pub):
+        raise RuntimeError("The saved key looks wrong. Delete " + KEY + " and try again.")
+    return pub
+
+
+def setup_script(pubkey):
+    """The bundled Windows setup script with this laptop's key already filled in."""
+    if not PUBKEY_RE.match(pubkey):
+        raise ValueError("bad public key")
+    with open(SETUP_SCRIPT, encoding="utf-8") as f:
+        text = f.read()
+    marker = "[string]$PublicKey"
+    if text.count(marker) != 1:
+        raise RuntimeError("setup script changed shape")
+    return text.replace(marker, "[string]$PublicKey='" + pubkey + "'")
+
+
+class SetupServer:
+    """Serves the setup script for a few minutes, on this laptop's Tailscale address only, so the Windows laptop
+    can fetch it with one pasted line. Nothing else is served."""
+
+    def __init__(self, ip, pubkey):
+        script = setup_script(pubkey).encode("utf-8")
+        self.fetched = threading.Event()
+        outer = self
+
+        class H(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):  # noqa: N802
+                if self.path != "/s":
+                    self.send_error(404)
+                    return
+                self.send_response(200)
+                self.send_header("Content-Type", "text/plain; charset=utf-8")
+                self.send_header("Content-Length", str(len(script)))
+                self.end_headers()
+                self.wfile.write(script)
+                outer.fetched.set()
+
+            def log_message(self, *_a):
+                pass
+
+        self.httpd = http.server.ThreadingHTTPServer((ip, 0), H)
+        self.port = self.httpd.server_address[1]
+        self.ip = ip
+        threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
+        self.timer = threading.Timer(900, self.stop)
+        self.timer.daemon = True
+        self.timer.start()
+
+    def line(self):
+        return ("& ([scriptblock]::Create((irm http://%s:%d/s)))" % (self.ip, self.port))
+
+    def stop(self):
+        self.timer.cancel()
+        try:
+            self.httpd.shutdown()
+            self.httpd.server_close()
+        except OSError:
+            pass
+
+
+# ---- checks and actions -------------------------------------------------------------------------------------
+
+def port_open(host, port, timeout=3):
+    try:
+        with socket.create_connection((host, port), timeout):
+            return True
+    except OSError:
+        return False
+
+
+def ssh_args(item, extra=()):
+    return ["ssh", "-i", KEY, "-o", "IdentitiesOnly=yes", "-o", "StrictHostKeyChecking=accept-new",
+            "-o", "ServerAliveInterval=30", *extra, "%s@%s" % (item["user"], item["host"])]
+
+
+def can_login(item):
+    r = _run(ssh_args(item, ("-o", "BatchMode=yes", "-o", "ConnectTimeout=8")) + ["echo ok"], 15)
+    return bool(r and r.returncode == 0 and "ok" in r.stdout)
+
+
+def rdp_port(host):
+    return next((p for p in RDP_PORTS if port_open(host, p, 2)), None)
+
+
+def check(item):
+    """[(ok, text)] one line per link, with what to do when it is broken."""
+    h, out = item["host"], []
+    if not port_open(h, 22, 4):
+        out.append((False, "Cannot reach %s. Is it on, online, and signed in to the same Tailscale account?" % item["name"]))
+        return out
+    out.append((True, "Reachable over Tailscale"))
+    ok = can_login(item)
+    out.append((ok, "Terminal login works" if ok else "Login refused: run the setup line on that laptop again"))
+    p = rdp_port(h)
+    out.append((bool(p), "Remote Desktop ready" if p else "Remote Desktop is off (Windows Home cannot host it)"))
+    return out
+
+
+TERMINALS = (("gnome-terminal", ["--"]), ("kgx", ["-e"]), ("konsole", ["-e"]), ("xfce4-terminal", ["-x"]),
+             ("alacritty", ["-e"]), ("kitty", []), ("xterm", ["-e"]), ("x-terminal-emulator", ["-e"]))
+
+
+def in_terminal(cmd):
+    for name, flag in TERMINALS:
+        if shutil.which(name):
+            subprocess.Popen([name, *flag, *cmd], start_new_session=True)
+            return True
+    return False
+
+
+def open_terminal(item):
+    if not in_terminal(ssh_args(item)):
+        raise RuntimeError("No terminal program found. Install one, e.g. sudo apt install gnome-terminal.")
+
+
+def open_desktop(item):
+    port = rdp_port(item["host"]) or 3389
+    target = "%s:%d" % (item["host"], port)
+    for tool in ("xfreerdp3", "xfreerdp", "wlfreerdp"):
+        if shutil.which(tool):
+            cmd = [tool, "/v:" + target, "/u:" + item["user"], "/dynamic-resolution", "/cert:ignore", "+clipboard"]
+            if not in_terminal(cmd):  # needs a terminal to ask for the Windows password
+                raise RuntimeError("No terminal program found to ask for the Windows password.")
+            return
+    if shutil.which("remmina"):
+        subprocess.Popen(["remmina", "-c", "rdp://%s@%s" % (item["user"], target)], start_new_session=True)
+        return
+    raise RuntimeError("No Remote Desktop program. Install one: sudo apt install freerdp3-x11")
+
+
+# ---- command line: daelink laptop ... -----------------------------------------------------------------------
+
+def cli(argv):
+    usage = ("daelink laptop add <name> <windows-user> <address>   save a laptop\n"
+             "daelink laptop setup                                 print the one line to paste on the Windows laptop\n"
+             "daelink laptop list | check <name> | terminal <name> | desktop <name> | remove <name>")
+    if not argv:
+        print(usage)
+        return 0
+    cmd, args = argv[0], argv[1:]
+    items = {x["name"]: x for x in load()}
+    try:
+        if cmd == "add" and len(args) == 3:
+            add(*args)
+            ensure_key()
+            print("Saved. Now run: daelink laptop setup")
+        elif cmd == "setup":
+            ts = tailscale()
+            if not ts["ip"]:
+                print("Tailscale is not running on this laptop. Install and sign in first: https://tailscale.com/download")
+                return 1
+            srv = SetupServer(ts["ip"], ensure_key())
+            print("On the Windows laptop: open PowerShell AS ADMINISTRATOR, paste this line, press Enter:\n\n  %s\n" % srv.line())
+            print("Waiting (15 minutes at most)... press Ctrl+C to stop.")
+            srv.fetched.wait(900)
+            print("Fetched." if srv.fetched.is_set() else "Timed out.")
+            srv.stop()
+        elif cmd == "list":
+            for x in items.values():
+                print("%-16s %s@%s" % (x["name"], x["user"], x["host"]))
+        elif cmd in ("check", "terminal", "desktop", "remove") and len(args) == 1:
+            if args[0] not in items:
+                print("No laptop called %r. Saved: %s" % (args[0], ", ".join(items) or "none"))
+                return 1
+            item = items[args[0]]
+            if cmd == "check":
+                res = check(item)
+                for ok, text in res:
+                    print(("  OK   " if ok else "  FAIL ") + text)
+                return 0 if all(ok for ok, _ in res) else 1
+            if cmd == "terminal":
+                open_terminal(item)
+            elif cmd == "desktop":
+                open_desktop(item)
+            else:
+                remove(args[0])
+        else:
+            print(usage)
+            return 1
+    except (ValueError, RuntimeError) as ex:
+        print(str(ex))
+        return 1
+    except KeyboardInterrupt:
+        return 130
+    return 0

@@ -85,3 +85,12 @@ Tested end to end on Ubuntu 26.04 (GNOME 50, Wayland and the X11 backend) with a
 Android 11: cable and Wi-Fi mirroring, USB tethering, the tray, notifications, linking by fingerprint, and every
 Files operation with checksums. The installer's package hints for Fedora, Arch and openSUSE, the `--system`
 step run from a terminal, and the fallback to a system-installed scrcpy have not been run on those systems yet.
+
+## Other laptops (Linux panel)
+
+Daelink can also link your **Windows laptop** to your Linux laptop and control it from anywhere, over [Tailscale](https://tailscale.com)
+(a private link; nothing is opened to the internet). In the panel choose **Other laptops... > Add a Windows laptop**, pick the laptop,
+type its Windows user name, and paste the one line Daelink shows into PowerShell (as administrator) on that laptop. Daelink serves the
+setup script itself over Tailscale and finishes by itself when the key works. Then use **Terminal** or **Desktop** (Remote Desktop) per laptop;
+the card shows which links are up. Key-only SSH, Remote Desktop only from Tailscale addresses. Command line: `daelink laptop add|setup|check|terminal|desktop|list|remove`.
+The setup script is in `linux/daelink/data/setup.ps1` and undoes with `-Undo`.

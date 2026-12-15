@@ -95,3 +95,12 @@ Then put a scrcpy release folder next to `out\Daelink.exe`.
 ## Licence
 
 Daelink is MIT licensed (see [LICENSE](LICENSE)). scrcpy and adb are Apache-2.0 and ship unmodified (see [NOTICE](NOTICE)).
+
+## Other laptops (Linux panel)
+
+Daelink can also link your **Windows laptop** to your Linux laptop and control it from anywhere, over [Tailscale](https://tailscale.com)
+(a private link; nothing is opened to the internet). In the panel choose **Other laptops... > Add a Windows laptop**, pick the laptop,
+type its Windows user name, and paste the one line Daelink shows into PowerShell (as administrator) on that laptop. Daelink serves the
+setup script itself over Tailscale and finishes by itself when the key works. Then use **Terminal** or **Desktop** (Remote Desktop) per laptop;
+the card shows which links are up. Key-only SSH, Remote Desktop only from Tailscale addresses. Command line: `daelink laptop add|setup|check|terminal|desktop|list|remove`.
+The setup script is in `linux/daelink/data/setup.ps1` and undoes with `-Undo`.
