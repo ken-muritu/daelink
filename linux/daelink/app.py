@@ -202,7 +202,7 @@ class Panel(Gtk.ApplicationWindow):
         titles = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, valign=Gtk.Align.CENTER)
         t = Gtk.Label(label="Daelink", xalign=0)
         t.add_css_class("dl-title")
-        tag = Gtk.Label(label="Your phone. On your laptop.", xalign=0)
+        tag = Gtk.Label(label="Your devices. One place.", xalign=0)
         tag.add_css_class("dl-tag")
         titles.append(t)
         titles.append(tag)
@@ -797,7 +797,12 @@ class Panel(Gtk.ApplicationWindow):
 
             def probe(item, state, row):
                 res = laptops.check(item)
-                text = " \u00b7 ".join(("\u2713 " if ok else "\u2717 ") + t for ok, t in res)
+                if len(res) == 1:
+                    text = "\u2717 " + res[0][1]
+                elif not res[1][0]:
+                    text = "\u2717 " + res[1][1]
+                else:
+                    text = "\u2713 Ready" if res[2][0] else "\u2713 Ready (terminal only: no Remote Desktop)"
                 remove = ("Remove", gone, False)
                 if not res[0][0]:
                     acts = [("Try again", self.render_devices, True), remove]
