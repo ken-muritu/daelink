@@ -177,6 +177,8 @@ namespace Daelink
             File.Move(tmp, FilePath);
         }
 
+        public static bool Valid(string host, string user) => HostRe.IsMatch(host ?? "") && UserRe.IsMatch(user ?? "");
+
         public static void Add(string name, string user, string host)
         {
             if (!HostRe.IsMatch(host ?? "")) throw new ArgumentException("That address does not look right.");

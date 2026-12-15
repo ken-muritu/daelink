@@ -164,8 +164,7 @@ namespace Daelink
             show.Click += (s, e) =>
             {
                 string host = addr.Text.Trim(), u = user.Text.Trim();
-                try { Laptops.Add("probe", u, host); Laptops.Remove("probe"); }
-                catch (ArgumentException) { help.Text = "Fill in the address and the Windows user name first."; return; }
+                if (!Laptops.Valid(host, u)) { help.Text = "Fill in the address and the Windows user name first."; return; }
                 try { srv = new Laptops.SetupServer(ts.Ip, Laptops.EnsureKey()); }
                 catch (Exception ex) when (ex is InvalidOperationException || ex is IOException || ex is System.Net.Sockets.SocketException || ex is ArgumentException)
                 { help.Text = ex.Message; return; }
