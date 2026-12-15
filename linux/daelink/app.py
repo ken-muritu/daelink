@@ -182,6 +182,7 @@ class Panel(Gtk.ApplicationWindow):
         self.release = None  # the newest release, once GitHub has answered
         self.release_asked = 0.0
         self.update_target = None  # "laptop" or "phone"
+        self.auto_tried = None
         self.hotkey_text = ""  # set once the desktop confirms the global key
 
         self.add_css_class("daelink")
@@ -273,6 +274,7 @@ class Panel(Gtk.ApplicationWindow):
         tools.append(self._check("Start when I log in (in the tray)", settings_mod.autostart_enabled(), start_up))
 
         tools.append(self._check("Check for updates", not self.settings.noUpdateCheck, self._set_update_check))
+        tools.append(self._check("Install updates automatically", not self.settings.noAutoUpdate, self._set_auto_update))
 
         self.update_button = self._button("", lambda: self.run(self._install_update))
         self.update_button.add_css_class("dl-primary")
@@ -294,6 +296,8 @@ class Panel(Gtk.ApplicationWindow):
         self.connect("close-request", self._close_request)
         self.connect("notify::is-active", self._active_changed)
 
+        GLib.timeout_add_seconds(45, lambda: (self.check_updates(), False)[1])  # soon after start, even in the tray
+        GLib.timeout_add_seconds(4 * 3600, lambda: (self.check_updates(), True)[1])
         GLib.timeout_add_seconds(60, self._refresh_tick)
         GLib.timeout_add_seconds(6, self._notice_tick)
 
@@ -330,7 +334,18 @@ class Panel(Gtk.ApplicationWindow):
         self.update_target = target
         self.update_button.set_label(label)
         self.update_button.set_visible(target is not None)
+        # Install by itself when nobody is using the phone window (never interrupt a mirroring session), once per version.
+        key = (target, self.release and self.release["version"])
+        if (target and not self.settings.noAutoUpdate and not self.busy and not self.mirror.is_open
+                and key != self.auto_tried):
+            self.auto_tried = key
+            self.run(self._install_update)
         return False
+
+    def _set_auto_update(self, on):
+        self.settings.noAutoUpdate = not on
+        self.save_settings()
+        self.check_updates()
 
     def _set_update_check(self, on):
         self.settings.noUpdateCheck = not on
