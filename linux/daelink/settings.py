@@ -13,7 +13,7 @@ DEFAULTS = {
     "noFingerprint": False, "saveTo": None, "sendTo": None, "lastPlace": None, "filesThumbs": False,
     "filesPreview": False, "phoneKeys": None, "noUpdateCheck": False,
     # Linux only: where the phone was last reached when both were on the same Wi-Fi, and which phone that was.
-    "phoneAddress": None, "phoneId": None,
+    "phoneAddress": None, "phoneId": None, "welcomed": False,
 }
 
 

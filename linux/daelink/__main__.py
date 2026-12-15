@@ -19,6 +19,10 @@ def _missing(detail):
     return 1
 
 
+if len(sys.argv) > 1 and sys.argv[1] == "laptop":  # no GTK needed for this
+    from .laptops import cli
+    sys.exit(cli(sys.argv[2:]))
+
 try:
     from .app import main
 except (ImportError, ValueError) as ex:  # no gi module, or no GTK 4 typelib
