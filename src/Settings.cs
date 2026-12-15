@@ -20,6 +20,8 @@ namespace Daelink
         [DataMember(Name = "noCodeCopy")] public bool NoCodeCopy;
         [DataMember(Name = "noUpdateCheck")] public bool NoUpdateCheck;
         [DataMember(Name = "noAutoUpdate")] public bool NoAutoUpdate;
+        /// <summary>The first-run question has been answered (or dismissed).</summary>
+        [DataMember(Name = "welcomed")] public bool Welcomed;
         /// <summary>Skip the fingerprint + Windows Hello check even when the companion app is on the phone.</summary>
         [DataMember(Name = "noFingerprint")] public bool NoFingerprint { get; set; }
         /// <summary>Device public keys (base64 SubjectPublicKeyInfo) of phones linked with a fingerprint.</summary>

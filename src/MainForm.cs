@@ -10,7 +10,7 @@ using Net.Codecrete.QrCodeGenerator;
 
 namespace Daelink
 {
-    sealed class MainForm : Form
+    sealed partial class MainForm : Form
     {
         readonly Settings settings = Settings.Load();
         readonly Mirror mirror;
@@ -120,7 +120,7 @@ namespace Daelink
                 moreBtn.Text = "Phone tools and settings  " + (tools.Visible ? "\u25BE" : "\u25B8");
                 Fit();
             };
-            body.Controls.AddRange(new Control[] { card, status, updateButton, moreBtn, tools });
+            body.Controls.AddRange(new Control[] { card, laptopsBox, status, updateButton, moreBtn, tools });
 
             trayPc = new ToolStripMenuItem("This PC", null, (s, e) => rbPc.Checked = true);
             trayPhone = new ToolStripMenuItem("The phone", null, (s, e) => rbPhone.Checked = true);
@@ -148,7 +148,7 @@ namespace Daelink
             Brand.Apply(body);
             AcceptDrops(this);
             Brand.Primary(openBtn);
-            Fit();
+            RenderLaptops();
         }
 
         Button AddButton(string text, int x, int y, int w, Action action)
@@ -285,6 +285,7 @@ namespace Daelink
             if (!Visible) Show();
             WindowState = FormWindowState.Normal;
             Activate();
+            if (NeedWelcome()) { BeginInvoke(new Action(Welcome)); return; }
             if ((connect || firstTime) && !mirror.IsOpen) Run(phone.ConnectAuto);
             else if (!busy) RefreshInfo();
         }
@@ -292,7 +293,11 @@ namespace Daelink
         protected override void OnShown(EventArgs e)
         {
             base.OnShown(e);
-            if (!connectedOnce) { connectedOnce = true; CheckUpdates(); Run(phone.ConnectAuto); }
+            if (!connectedOnce)
+            {
+                connectedOnce = true; CheckUpdates();
+                if (NeedWelcome()) BeginInvoke(new Action(Welcome)); else Run(phone.ConnectAuto);
+            }
         }
 
         protected override void OnFormClosing(FormClosingEventArgs e)
