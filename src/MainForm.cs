@@ -110,7 +110,7 @@ namespace Daelink
             var openBtn = new Button { Text = "Open phone", Location = new Point(12, 108), Size = new Size(298, 38) };
             openBtn.Click += (s, e) => Run(phone.ConnectAuto);
             card.Controls.AddRange(new Control[] { links, health, openBtn });
-            status = new Label { Size = new Size(324, 48), Margin = new Padding(18, 8, 18, 0) };
+            status = new Label { Size = new Size(324, 48), Margin = new Padding(18, 8, 18, 0), Visible = false };
             updateButton = new Button { Size = new Size(324, 38), Margin = new Padding(18, 0, 18, 6), Visible = false };
             updateButton.Click += (s, e) => Run(InstallUpdate);
             moreBtn = new Button { Text = "Phone tools and settings  \u25B8", Size = new Size(324, 34), Margin = new Padding(18, 4, 18, 4) };
@@ -322,6 +322,8 @@ namespace Daelink
         {
             if (InvokeRequired) { BeginInvoke(new Action<string>(SetStatus), text); return; }
             status.Text = text;
+            status.Visible = !string.IsNullOrEmpty(text);  // no empty gap under the phone card
+            Fit();
             var tip = "Daelink: " + text;
             tray.Text = tip.Length > 63 ? tip.Substring(0, 60) + "..." : tip;
         }
