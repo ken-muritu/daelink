@@ -213,21 +213,28 @@ class Panel(Gtk.ApplicationWindow):
             getattr(body, "set_margin_" + side)(14 if side in ("top", "bottom") else 18)
         outer.append(body)
 
+        self.devices = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        body.append(self.devices)
+        tools = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        more = Gtk.Expander(label="Phone tools and settings")
+        more.set_child(tools)
+        body.append(more)
+        self.render_devices()
+
         primary = self._button("Connect by cable", lambda: self.run(self.phone.connect_cable))
         primary.add_css_class("dl-primary")
-        body.append(primary)
-        body.append(self._button("Connect by Wi-Fi", lambda: self.run(self.phone.connect_wifi)))
-        body.append(self._button("Check / fix the connection", lambda: self.run(self.phone.reset)))
+        tools.append(primary)
+        tools.append(self._button("Connect by Wi-Fi", lambda: self.run(self.phone.connect_wifi)))
+        tools.append(self._button("Check / fix the connection", lambda: self.run(self.phone.reset)))
         row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6, homogeneous=True)
         row.append(self._button("USB tethering on", lambda: self.run(self.phone.turn_on_usb_tether)))
         row.append(self._button("Transfer files...", lambda: self.open_transfer(None), blocks=False))
-        body.append(row)
+        tools.append(row)
         row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6, homogeneous=True)
         row.append(self._button("Connect by QR code...", self.pair_dialog, blocks=False))
         self.toggle_button = self._button("Show/hide phone", lambda: self.toggle_phone(True), blocks=False)
         row.append(self.toggle_button)
-        body.append(row)
-        body.append(self._button("Other laptops...", self.laptops_dialog, blocks=False))
+        tools.append(row)
 
         box = Gtk.Frame()
         box.add_css_class("dl-box")
@@ -245,7 +252,7 @@ class Panel(Gtk.ApplicationWindow):
         radios.append(self.rb_phone)
         inner.append(radios)
         box.set_child(inner)
-        body.append(box)
+        tools.append(box)
 
         def screen_off(v):
             self.settings.keepPhoneScreenOn = not v
@@ -258,14 +265,14 @@ class Panel(Gtk.ApplicationWindow):
             except OSError as ex:
                 self.set_status("Could not change start-up: " + str(ex))
 
-        body.append(self._check("Phone screen off while mirroring", not self.settings.keepPhoneScreenOn, screen_off))
-        body.append(self._check("Show phone notifications here", not self.settings.noNotifications,
+        tools.append(self._check("Phone screen off while mirroring", not self.settings.keepPhoneScreenOn, screen_off))
+        tools.append(self._check("Show phone notifications here", not self.settings.noNotifications,
                                 lambda v: (setattr(self.settings, "noNotifications", not v), self.save_settings())))
-        body.append(self._check("Copy codes (OTP, M-Pesa) to the clipboard", not self.settings.noCodeCopy,
+        tools.append(self._check("Copy codes (OTP, M-Pesa) to the clipboard", not self.settings.noCodeCopy,
                                 lambda v: (setattr(self.settings, "noCodeCopy", not v), self.save_settings())))
-        body.append(self._check("Start when I log in (in the tray)", settings_mod.autostart_enabled(), start_up))
+        tools.append(self._check("Start when I log in (in the tray)", settings_mod.autostart_enabled(), start_up))
 
-        body.append(self._check("Check for updates", not self.settings.noUpdateCheck, self._set_update_check))
+        tools.append(self._check("Check for updates", not self.settings.noUpdateCheck, self._set_update_check))
 
         self.update_button = self._button("", lambda: self.run(self._install_update))
         self.update_button.add_css_class("dl-primary")
@@ -696,6 +703,65 @@ class Panel(Gtk.ApplicationWindow):
 
     # ---- other laptops (Windows, over Tailscale) ---------------------------------------------------------------
 
+    def render_devices(self):
+        """Home: one card per device with its state and one main action."""
+        box = self.devices
+        child = box.get_first_child()
+        while child:
+            nxt = child.get_next_sibling()
+            box.remove(child)
+            child = nxt
+        lab = Gtk.Label(label="Your devices", xalign=0)
+        lab.add_css_class("dl-group")
+        box.append(lab)
+
+        def card(title, state_text, actions):
+            f = Gtk.Frame()
+            f.add_css_class("dl-box")
+            inner = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+            t = Gtk.Label(label=title, xalign=0)
+            t.add_css_class("dl-group")
+            state = Gtk.Label(label=state_text, xalign=0, wrap=True, max_width_chars=44)
+            row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6, homogeneous=True)
+            for text, fn, primary in actions:
+                b = Gtk.Button(label=text)
+                b.connect("clicked", lambda _b, fn=fn: fn())
+                if primary:
+                    b.add_css_class("dl-primary")
+                row.append(b)
+            for w in (t, state, row):
+                inner.append(w)
+            f.set_child(inner)
+            box.append(f)
+            return state
+
+        self.phone_state = card("Phone", "Cable, Wi-Fi or away from home: Daelink finds the way.",
+                                [("Open phone", lambda: self.run(self.phone.connect_auto), True),
+                                 ("Add by QR...", self.pair_dialog, False)])
+        for item in laptops.load():
+            def probe(item, state):
+                res = laptops.check(item)
+                text = " \u00b7 ".join(("\u2713 " if ok else "\u2717 ") + t for ok, t in res)
+                GLib.idle_add(state.set_label, text)
+
+            def gone(item=item):
+                laptops.remove(item["name"])
+                self.render_devices()
+            state = card(item["name"], "Checking...",
+                         [("Desktop", lambda item=item: self._laptop_do(laptops.open_desktop, item), True),
+                          ("Terminal", lambda item=item: self._laptop_do(laptops.open_terminal, item), False),
+                          ("Remove", gone, False)])
+            threading.Thread(target=probe, args=(item, state), daemon=True).start()
+        add = Gtk.Button(label="Add a Windows laptop...")
+        add.connect("clicked", lambda _b: self.add_laptop_dialog(self, self.render_devices))
+        box.append(add)
+
+    def _laptop_do(self, fn, item):
+        try:
+            fn(item)
+        except (RuntimeError, OSError) as ex:
+            self.set_status(str(ex))
+
     def _dialog(self, title, parent=None):
         d = Gtk.Window(title=title, transient_for=parent or self, modal=True, resizable=False)
         d.add_css_class("daelink")
@@ -704,67 +770,6 @@ class Panel(Gtk.ApplicationWindow):
             getattr(box, "set_margin_" + side)(14)
         d.set_child(box)
         return d, box
-
-    def laptops_dialog(self):
-        d, box = self._dialog("Other laptops")
-        info = Gtk.Label(wrap=True, xalign=0, max_width_chars=48)
-        listing = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
-        box.append(info)
-        box.append(listing)
-
-        def say(label, text):
-            GLib.idle_add(label.set_label, text)
-
-        def render():
-            child = listing.get_first_child()
-            while child:
-                nxt = child.get_next_sibling()
-                listing.remove(child)
-                child = nxt
-            for item in laptops.load():
-                row = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
-                row.add_css_class("dl-box")
-                title = Gtk.Label(label=item["name"] + "  (" + item["user"] + "@" + item["host"] + ")", xalign=0)
-                title.add_css_class("dl-group")
-                state = Gtk.Label(label="Checking...", xalign=0, wrap=True, max_width_chars=48)
-                buttons = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6, homogeneous=True)
-                for text, fn in (("Terminal", laptops.open_terminal), ("Desktop", laptops.open_desktop)):
-                    def go(_b, fn=fn, item=item, state=state):
-                        try:
-                            fn(item)
-                        except (RuntimeError, OSError) as ex:
-                            state.set_label(str(ex))
-                    b = Gtk.Button(label=text)
-                    b.connect("clicked", go)
-                    buttons.append(b)
-                gone = Gtk.Button(label="Remove")
-                gone.connect("clicked", lambda _b, n=item["name"]: (laptops.remove(n), render()))
-                buttons.append(gone)
-                for w in (title, state, buttons):
-                    row.append(w)
-                listing.append(row)
-
-                def probe(item=item, state=state):
-                    say(state, "\n".join(("\u2713 " if ok else "\u2717 ") + t for ok, t in laptops.check(item)))
-                threading.Thread(target=probe, daemon=True).start()
-
-        def head():
-            ts = laptops.tailscale()
-            if not ts["installed"]:
-                say(info, "Tailscale is not installed on this laptop. It is the private link between your laptops: "
-                          "install it from tailscale.com/download, run  sudo tailscale up  and sign in.")
-            elif not ts["signed_in"]:
-                say(info, "Tailscale is not signed in. Run  sudo tailscale up  in a terminal and sign in.")
-            else:
-                say(info, "Linked by Tailscale (this laptop: " + ts["ip"] + "). Control another laptop from here, "
-                          "from any network. Both laptops must be signed in to the same Tailscale account.")
-        threading.Thread(target=head, daemon=True).start()
-        add = Gtk.Button(label="Add a Windows laptop...")
-        add.add_css_class("dl-primary")
-        add.connect("clicked", lambda _b: self.add_laptop_dialog(d, render))
-        box.append(add)
-        render()
-        d.present()
 
     def add_laptop_dialog(self, parent, done):
         d, box = self._dialog("Add a Windows laptop", parent)
