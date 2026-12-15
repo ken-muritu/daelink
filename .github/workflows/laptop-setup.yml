@@ -1,0 +1,42 @@
+name: laptop-setup
+on:
+  push:
+    paths: ['linux/daelink/data/setup.ps1', '.github/workflows/laptop-setup.yml']
+  pull_request:
+    paths: ['linux/daelink/data/setup.ps1', '.github/workflows/laptop-setup.yml']
+  workflow_dispatch:
+jobs:
+  windows-clean-machine:
+    # A fresh Windows machine every run: the real test of the one pasted line.
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Make a key (as Daelink does)
+        shell: pwsh
+        run: |
+          ssh-keygen -t ed25519 -N '""' -f "$env:RUNNER_TEMP\k" -C daelink-ci
+          "PUB=$(Get-Content "$env:RUNNER_TEMP\k.pub")" | Out-File -Append $env:GITHUB_ENV -Encoding utf8
+      - name: Run the setup script exactly as pasted (key baked in)
+        shell: powershell
+        run: |
+          $s = (Get-Content linux/daelink/data/setup.ps1 -Raw).Replace('[string]$PublicKey', "[string]`$PublicKey='$env:PUB'")
+          & ([scriptblock]::Create($s))
+      - name: Check every claim
+        shell: powershell
+        run: |
+          $bad=@()
+          if((Get-Service sshd).Status -ne 'Running'){ $bad+='sshd not running' }
+          if((Get-Service sshd).StartType -ne 'Automatic'){ $bad+='sshd not automatic' }
+          foreach($n in 'OT-SSH-Tailscale','OT-RDP-Tailscale'){ $r=Get-NetFirewallRule -Name $n -ErrorAction SilentlyContinue; if(-not $r){ $bad+="missing rule $n" } elseif((Get-NetFirewallAddressFilter -AssociatedNetFirewallRule $r).RemoteAddress -notmatch '100.64.0.0'){ $bad+="rule $n not limited to Tailscale" } }
+          if((Get-ItemProperty 'HKLM:\System\CurrentControlSet\Control\Terminal Server').fDenyTSConnections -ne 0){ $bad+='RDP off' }
+          if((Get-Content $env:ProgramData\ssh\sshd_config -Raw) -notmatch '(?m)^PasswordAuthentication no'){ $bad+='password login still on' }
+          ssh -i "$env:RUNNER_TEMP\k" -o BatchMode=yes -o StrictHostKeyChecking=no -o ConnectTimeout=15 "$env:USERNAME@localhost" "echo login-ok" | Tee-Object -Variable out
+          if("$out" -notmatch 'login-ok'){ $bad+='key login failed' }
+          if($bad){ $bad | % { Write-Error $_ }; exit 1 } else { 'ALL CHECKS PASSED' }
+      - name: Undo works
+        shell: powershell
+        run: |
+          & ([scriptblock]::Create((Get-Content linux/daelink/data/setup.ps1 -Raw))) -Undo
+          if(Get-NetFirewallRule -Name 'OT-SSH-Tailscale' -ErrorAction SilentlyContinue){ throw 'rule left behind' }
+          if((Get-Service sshd).Status -eq 'Running'){ throw 'sshd still running' }
+          'UNDO OK'
