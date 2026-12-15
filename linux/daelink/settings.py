@@ -64,7 +64,7 @@ def set_autostart(on, launcher):
         return
     os.makedirs(os.path.dirname(AUTOSTART), exist_ok=True)
     with open(AUTOSTART, "w", encoding="utf-8") as f:
-        f.write("[Desktop Entry]\nType=Application\nName=Daelink\nComment=Your phone. On your laptop.\n"
+        f.write("[Desktop Entry]\nType=Application\nName=Daelink\nComment=Your devices. One place.\n"
                 "Exec=%s --tray\nIcon=tech.daelus.Daelink\nTerminal=false\nX-GNOME-Autostart-enabled=true\n"
                 % desktop_quote(launcher))
 

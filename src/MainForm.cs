@@ -19,7 +19,14 @@ namespace Daelink
         readonly Label status;
         readonly IconRow links, health;
         // The panel body sits under the brand header; every control below lives in it.
-        readonly Panel body = new Panel { Location = new Point(0, 64), Size = new Size(360, 578) };
+        readonly FlowLayoutPanel body = new FlowLayoutPanel
+        {
+            Location = new Point(0, 64), FlowDirection = FlowDirection.TopDown, WrapContents = false,
+            AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, MinimumSize = new Size(360, 0), MaximumSize = new Size(360, 0), Padding = Padding.Empty,
+        };
+        // Phone tools and settings: folded away until asked for, like the card layout on Linux.
+        readonly Panel tools = new Panel { Size = new Size(360, 440), Margin = Padding.Empty, Visible = false };
+        Button moreBtn;
         readonly RadioButton rbPc, rbPhone;
         readonly ToolStripMenuItem trayPc, trayPhone;
         readonly Timer refresh = new Timer { Interval = 60000 };
@@ -47,29 +54,29 @@ namespace Daelink
 
             Text = "Daelink";
             Icon = Program.AppIcon;
-            ClientSize = new Size(360, 642);
+            ClientSize = new Size(360, 400);
             BackColor = Brand.Ivory;
             Controls.Add(body);
-            Controls.Add(Brand.Header("Your phone. On your laptop."));
+            Controls.Add(Brand.Header("Your devices. One place."));
             StartPosition = FormStartPosition.CenterScreen;
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
             Font = new Font("Segoe UI", 10);
             TopMost = true;
 
-            var primary = AddButton("Connect by cable", 18, 14, 324, () => phone.ConnectCable());
+            AddButton("Connect by cable", 18, 14, 324, () => phone.ConnectCable());
             AddButton("Connect by Wi-Fi", 18, 56, 324, () => phone.ConnectWifi());
             AddButton("Check / fix the connection", 18, 98, 324, phone.Reset);
             AddButton("USB tethering on", 18, 140, 160, phone.TurnOnUsbTether);
             var files = new Button { Text = "Transfer files...", Location = new Point(182, 140), Size = new Size(160, 38) };
             files.Click += (s, e) => OpenTransfer(null);
-            body.Controls.Add(files);
+            tools.Controls.Add(files);
             var pair = new Button { Text = "Connect by QR code...", Location = new Point(18, 182), Size = new Size(160, 38) };
             pair.Click += (s, e) => PairDialog();
-            body.Controls.Add(pair);
+            tools.Controls.Add(pair);
             var toggle = new Button { Text = "Show/hide (Ctrl+Alt+P)", Location = new Point(182, 182), Size = new Size(160, 38) };
             toggle.Click += (s, e) => TogglePhone(fromClick: true);
-            body.Controls.Add(toggle);
+            tools.Controls.Add(toggle);
 
             var sound = new GroupBox { Text = "Phone sound plays on", Location = new Point(18, 226), Size = new Size(324, 52) };
             rbPc = new RadioButton { Text = "This PC", Location = new Point(14, 20), AutoSize = true, Checked = settings.Sound == "pc" };
@@ -77,7 +84,7 @@ namespace Daelink
             rbPc.CheckedChanged += (s, e) => { if (rbPc.Checked) SetSound("pc"); };
             rbPhone.CheckedChanged += (s, e) => { if (rbPhone.Checked) SetSound("phone"); };
             sound.Controls.AddRange(new Control[] { rbPc, rbPhone });
-            body.Controls.Add(sound);
+            tools.Controls.Add(sound);
 
             AddCheck("Phone screen off while mirroring", 286, !settings.KeepPhoneScreenOn, v =>
             {
@@ -94,13 +101,26 @@ namespace Daelink
 
             AddCheck("Check for updates", 382, !settings.NoUpdateCheck, v => { settings.NoUpdateCheck = !v; SaveSettings(); CheckUpdates(); });
             AddCheck("Install updates automatically", 406, !settings.NoAutoUpdate, v => { settings.NoAutoUpdate = !v; SaveSettings(); CheckUpdates(); });
-            updateButton = AddButton("", 18, 554, 324, InstallUpdate);
-            updateButton.Visible = false;
 
-            links = new IconRow { Location = new Point(18, 436), Size = new Size(324, 24), ForeColor = Brand.Muted };
-            health = new IconRow { Location = new Point(18, 460), Size = new Size(324, 44), ForeColor = Brand.Muted };
-            status = new Label { Location = new Point(18, 506), Size = new Size(324, 64) };
-            body.Controls.AddRange(new Control[] { links, health, status });
+            // The phone's card: its state and its one main action.
+            var card = new Panel { Size = new Size(324, 156), Margin = new Padding(18, 14, 18, 0), BackColor = Color.White, BorderStyle = BorderStyle.FixedSingle };
+            card.Controls.Add(new Label { Text = "My phone", Font = new Font("Segoe UI Semibold", 11f), ForeColor = Brand.Navy, Location = new Point(12, 10), AutoSize = true });
+            links = new IconRow { Location = new Point(12, 38), Size = new Size(298, 24), ForeColor = Brand.Muted };
+            health = new IconRow { Location = new Point(12, 62), Size = new Size(298, 44), ForeColor = Brand.Muted };
+            var openBtn = new Button { Text = "Open phone", Location = new Point(12, 108), Size = new Size(298, 38) };
+            openBtn.Click += (s, e) => Run(phone.ConnectAuto);
+            card.Controls.AddRange(new Control[] { links, health, openBtn });
+            status = new Label { Size = new Size(324, 48), Margin = new Padding(18, 8, 18, 0) };
+            updateButton = new Button { Size = new Size(324, 38), Margin = new Padding(18, 0, 18, 6), Visible = false };
+            updateButton.Click += (s, e) => Run(InstallUpdate);
+            moreBtn = new Button { Text = "Phone tools and settings  \u25B8", Size = new Size(324, 34), Margin = new Padding(18, 4, 18, 4) };
+            moreBtn.Click += (s, e) =>
+            {
+                tools.Visible = !tools.Visible;
+                moreBtn.Text = "Phone tools and settings  " + (tools.Visible ? "\u25BE" : "\u25B8");
+                Fit();
+            };
+            body.Controls.AddRange(new Control[] { card, status, updateButton, moreBtn, tools });
 
             trayPc = new ToolStripMenuItem("This PC", null, (s, e) => rbPc.Checked = true);
             trayPhone = new ToolStripMenuItem("The phone", null, (s, e) => rbPhone.Checked = true);
@@ -127,14 +147,15 @@ namespace Daelink
 
             Brand.Apply(body);
             AcceptDrops(this);
-            Brand.Primary(primary);
+            Brand.Primary(openBtn);
+            Fit();
         }
 
         Button AddButton(string text, int x, int y, int w, Action action)
         {
             var b = new Button { Text = text, Location = new Point(x, y), Size = new Size(w, 38) };
             b.Click += (s, e) => Run(action);
-            body.Controls.Add(b);
+            tools.Controls.Add(b);
             return b;
         }
 
@@ -142,7 +163,7 @@ namespace Daelink
         {
             var c = new CheckBox { Text = text, Location = new Point(18, y), AutoSize = true, Checked = on };
             c.CheckedChanged += (s, e) => changed(c.Checked);
-            body.Controls.Add(c);
+            tools.Controls.Add(c);
         }
 
         void SaveSettings()
@@ -190,6 +211,7 @@ namespace Daelink
             updateButton.Text = label;
             updateButton.Visible = target != null;
             if (target != null) Brand.Primary(updateButton);
+            Fit();
             // Install by itself when nobody is using the phone window, once per version.
             var key = target + "|" + (release == null ? "" : release.Version);
             if (target != null && !settings.NoAutoUpdate && !busy && !mirror.IsOpen && key != autoTried) { autoTried = key; Run(InstallUpdate); }
@@ -328,12 +350,28 @@ namespace Daelink
             foreach (Control child in c.Controls) AcceptDrops(child);
         }
 
+        void SetButtons(Control root, bool on)
+        {
+            foreach (Control c in root.Controls)
+            {
+                if (c is Button && c != moreBtn) c.Enabled = on;
+                else if (c is Panel) SetButtons(c, on);
+            }
+        }
+
+        /// <summary>Sizes the window to what is showing, so folded tools leave no empty space.</summary>
+        void Fit()
+        {
+            body.PerformLayout();
+            ClientSize = new Size(360, 64 + body.PreferredSize.Height + 12);
+        }
+
         void Run(Action action)
         {
             if (busy) { SetStatus("Still working on the last step..."); return; }
             busy = true;
             UseWaitCursor = true;
-            foreach (Control c in body.Controls) if (c is Button) c.Enabled = false;
+            SetButtons(body, false);
             Task.Run(() =>
             {
                 try { action(); }
@@ -345,7 +383,7 @@ namespace Daelink
             {
                 busy = false;
                 UseWaitCursor = false;
-                foreach (Control c in body.Controls) if (c is Button) c.Enabled = true;
+                SetButtons(body, true);
                 ShowInfo(t.Result.Item1, t.Result.Item2);
                 if (Visible) { WindowState = FormWindowState.Normal; Activate(); }
             })));
