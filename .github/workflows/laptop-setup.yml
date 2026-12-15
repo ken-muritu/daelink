@@ -14,7 +14,7 @@ jobs:
       - name: Make a key (as Daelink does)
         shell: pwsh
         run: |
-          ssh-keygen -t ed25519 -N '""' -f "$env:RUNNER_TEMP\k" -C daelink-ci
+          ssh-keygen -t ed25519 -N '' -f "$env:RUNNER_TEMP\k" -C daelink-ci
           "PUB=$(Get-Content "$env:RUNNER_TEMP\k.pub")" | Out-File -Append $env:GITHUB_ENV -Encoding utf8
       - name: Run the setup script exactly as pasted (key baked in)
         shell: powershell
@@ -32,7 +32,7 @@ jobs:
           if((Get-Content $env:ProgramData\ssh\sshd_config -Raw) -notmatch '(?m)^PasswordAuthentication no'){ $bad+='password login still on' }
           ssh -i "$env:RUNNER_TEMP\k" -o BatchMode=yes -o StrictHostKeyChecking=no -o ConnectTimeout=15 "$env:USERNAME@localhost" "echo login-ok" | Tee-Object -Variable out
           if("$out" -notmatch 'login-ok'){ $bad+='key login failed' }
-          if($bad){ $bad | % { Write-Error $_ }; exit 1 } else { 'ALL CHECKS PASSED' }
+          if($bad){ icacls "$env:ProgramData\ssh\administrators_authorized_keys"; Get-Content "$env:ProgramData\ssh\administrators_authorized_keys"; Get-Content $env:ProgramData\ssh\sshd_config | Select-String -Pattern '^(Match|\s*AuthorizedKeysFile|PubkeyAuth|PasswordAuth)'; Get-WinEvent -LogName 'OpenSSH/Operational' -MaxEvents 8 -ErrorAction SilentlyContinue | % { $_.Message.Split("`n")[0] }; $bad | % { Write-Error $_ }; exit 1 } else { 'ALL CHECKS PASSED' }
       - name: Undo works
         shell: powershell
         run: |
