@@ -117,6 +117,9 @@ namespace Daelink
             tray.BalloonTipClicked += (s, e) => { var p = balloonPkg; if (p != null) Run(() => phone.OpenApp(p)); };
 
             refresh.Tick += (s, e) => { if (!busy) RefreshInfo(); };
+            var updates = new Timer { Interval = 4 * 3600 * 1000 };  // also while it only sits in the tray
+            updates.Tick += (s, e) => CheckUpdates();
+            updates.Start();
             refresh.Start();
             notices.Tick += (s, e) => PollNotices();
             notices.Start();
@@ -178,12 +181,17 @@ namespace Daelink
             });
         }
 
+        string autoTried;
+
         void Offer(string target, string label)
         {
             updateTarget = target;
             updateButton.Text = label;
             updateButton.Visible = target != null;
             if (target != null) Brand.Primary(updateButton);
+            // Install by itself when nobody is using the phone window, once per version.
+            var key = target + "|" + (release == null ? "" : release.Version);
+            if (target != null && !busy && !mirror.IsOpen && key != autoTried) { autoTried = key; Run(InstallUpdate); }
         }
 
         /// <summary>Runs off the UI thread, from the update button.</summary>
