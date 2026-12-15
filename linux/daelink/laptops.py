@@ -207,8 +207,8 @@ def check(item):
     return out
 
 
-TERMINALS = (("gnome-terminal", ["--"]), ("kgx", ["-e"]), ("konsole", ["-e"]), ("xfce4-terminal", ["-x"]),
-             ("alacritty", ["-e"]), ("kitty", []), ("xterm", ["-e"]), ("x-terminal-emulator", ["-e"]))
+TERMINALS = (("ptyxis", ["--"]), ("gnome-terminal", ["--"]), ("kgx", ["-e"]), ("konsole", ["-e"]), ("xfce4-terminal", ["-x"]),
+             ("tilix", ["-e"]), ("wezterm", ["start", "--"]), ("foot", []), ("alacritty", ["-e"]), ("kitty", []), ("xterm", ["-e"]), ("x-terminal-emulator", ["-e"]))
 
 
 def in_terminal(cmd):
