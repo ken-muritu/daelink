@@ -19,7 +19,7 @@ namespace Daelink
         readonly Label status;
         readonly IconRow links, health;
         // The panel body sits under the brand header; every control below lives in it.
-        readonly Panel body = new Panel { Location = new Point(0, 64), Size = new Size(360, 554) };
+        readonly Panel body = new Panel { Location = new Point(0, 64), Size = new Size(360, 578) };
         readonly RadioButton rbPc, rbPhone;
         readonly ToolStripMenuItem trayPc, trayPhone;
         readonly Timer refresh = new Timer { Interval = 60000 };
@@ -47,7 +47,7 @@ namespace Daelink
 
             Text = "Daelink";
             Icon = Program.AppIcon;
-            ClientSize = new Size(360, 618);
+            ClientSize = new Size(360, 642);
             BackColor = Brand.Ivory;
             Controls.Add(body);
             Controls.Add(Brand.Header("Your phone. On your laptop."));
@@ -93,12 +93,13 @@ namespace Daelink
             });
 
             AddCheck("Check for updates", 382, !settings.NoUpdateCheck, v => { settings.NoUpdateCheck = !v; SaveSettings(); CheckUpdates(); });
-            updateButton = AddButton("", 18, 530, 324, InstallUpdate);
+            AddCheck("Install updates automatically", 406, !settings.NoAutoUpdate, v => { settings.NoAutoUpdate = !v; SaveSettings(); CheckUpdates(); });
+            updateButton = AddButton("", 18, 554, 324, InstallUpdate);
             updateButton.Visible = false;
 
-            links = new IconRow { Location = new Point(18, 412), Size = new Size(324, 24), ForeColor = Brand.Muted };
-            health = new IconRow { Location = new Point(18, 436), Size = new Size(324, 44), ForeColor = Brand.Muted };
-            status = new Label { Location = new Point(18, 482), Size = new Size(324, 64) };
+            links = new IconRow { Location = new Point(18, 436), Size = new Size(324, 24), ForeColor = Brand.Muted };
+            health = new IconRow { Location = new Point(18, 460), Size = new Size(324, 44), ForeColor = Brand.Muted };
+            status = new Label { Location = new Point(18, 506), Size = new Size(324, 64) };
             body.Controls.AddRange(new Control[] { links, health, status });
 
             trayPc = new ToolStripMenuItem("This PC", null, (s, e) => rbPc.Checked = true);
@@ -191,7 +192,7 @@ namespace Daelink
             if (target != null) Brand.Primary(updateButton);
             // Install by itself when nobody is using the phone window, once per version.
             var key = target + "|" + (release == null ? "" : release.Version);
-            if (target != null && !busy && !mirror.IsOpen && key != autoTried) { autoTried = key; Run(InstallUpdate); }
+            if (target != null && !settings.NoAutoUpdate && !busy && !mirror.IsOpen && key != autoTried) { autoTried = key; Run(InstallUpdate); }
         }
 
         /// <summary>Runs off the UI thread, from the update button.</summary>

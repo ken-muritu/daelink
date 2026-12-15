@@ -40,8 +40,10 @@ Site: https://daelink.daelus.co.ke
   trusted after Windows Hello on the PC and your fingerprint (or screen lock) on the phone. The phone signs a one-time
   challenge with a hardware-backed key; Daelink checks the signature before opening the phone. Unlink a laptop in the
   app and it has to be confirmed again. Without the app, nothing changes.
-- **Updates.** When opened, Daelink checks GitHub for a newer release and shows an **Update** button; it can also update
-  the companion app on a connected phone. Untick *Check for updates* to switch the check off.
+- **Updates.** Daelink checks GitHub for a newer release (at most once every six hours, also while it sits in the tray) and,
+  when the phone window is closed, installs it by itself and restarts; an **Update** button is there if you prefer to click it.
+  It can also update the companion app on a connected phone. Untick *Check for updates* to switch the check off, or
+  *Install updates automatically* to install only on click.
 - Only one copy runs at a time. Launching it again brings the panel forward and connects.
 
 ## Install

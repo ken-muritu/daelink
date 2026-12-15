@@ -89,8 +89,12 @@
   </ul>
   <p>The full notes are in the <a href="https://github.com/ken-muritu/daelink/blob/main/linux/README.md">Linux readme</a>.</p>
 
+  <h2>Other laptops (Linux)</h2>
+  <p>On Linux the panel is a list of your devices, one card each, with its state and one main action. Besides the phone it can link a <b>Windows laptop</b> over <a href="https://tailscale.com/download">Tailscale</a>, a private link that opens nothing to the internet: choose <b>Add a Windows laptop</b>, pick the laptop, type its Windows user name and paste the one line Daelink shows into PowerShell (as administrator) on that laptop. Then use <b>Terminal</b> or <b>Desktop</b> (Remote Desktop) from the card. Access is by key only, and Remote Desktop accepts Tailscale addresses only. The Windows app does not link other laptops yet.</p>
+
   <h2>Updates</h2>
-  <p>When you open Daelink it looks for a newer release. If there is one, an <b>Update</b> button appears in the panel: click it and Daelink downloads the file, checks it against GitHub's checksum, installs it and restarts.</p>
+  <p>Daelink looks for a newer release when it starts and again while it sits in the tray, asking GitHub at most once every six hours. When there is one it downloads the file, checks it against GitHub's checksum, installs it and restarts, but only while the phone window is closed, so it never interrupts you. An <b>Update</b> button also appears in the panel if you would rather do it yourself.</p>
+  <p>Two switches in the panel: <b>Check for updates</b> turns the look-up off entirely, and <b>Install updates automatically</b> keeps the button but stops the install.</p>
   <p>If your phone's Daelink app is older, connect the phone and click <b>Update the phone app</b>. The laptop installs it; your settings on the phone stay.</p>
   <p>Versions before 0.7.0 do not check. Update those once by downloading from the <a href="/download">download page</a>.</p>
 

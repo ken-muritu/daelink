@@ -66,6 +66,8 @@ Optional extras, used when they are there:
 | Laptop sign-in before linking | Windows Hello | polkit password or fingerprint, after `./install.sh --system`. On a desktop with no polkit prompt (some bare window managers) this step is skipped and the phone's fingerprint check alone links it |
 | Connect by Wi-Fi | The phone's hotspot or USB tether | Those, and also when phone and laptop are on the same Wi-Fi: connect by cable once and Daelink remembers where the phone is (and checks it is the same phone) |
 | Moving laptop files to the phone | Recycle Bin | Trash. A file on a drive with no Trash is left in place and Daelink says so |
+| Panel layout | One panel of buttons | One card per device (phone, other laptops) with its state and one main action, and a first-run question that leads into the right flow |
+| Other laptops (Tailscale) | Not yet | Link a Windows laptop and open a Terminal or Remote Desktop on it from its card |
 
 Connect over Wi-Fi also finds the phone over Tailscale. After a phone restart, turn Wireless debugging on and connect once on the same Wi-Fi: Daelink reopens port 5555, so the Tailscale route works again.
 
