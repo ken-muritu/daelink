@@ -239,6 +239,17 @@ def open_desktop(item):
     raise RuntimeError("No Remote Desktop program. Install one: sudo apt install freerdp3-x11")
 
 
+def setup_link():
+    """Open a terminal that installs Tailscale (if missing) and signs in. The user sees every command run."""
+    steps = []
+    if not shutil.which("tailscale"):
+        steps.append("curl -fsSL https://tailscale.com/install.sh | sh")
+    steps.append("sudo tailscale up --operator=\"$USER\"")
+    script = "set -e; echo 'Daelink: setting up the private link. Follow the sign-in link it prints.'; " + "; ".join(steps) + \
+             "; echo; echo 'Done. You can close this window and go back to Daelink.'; read -r -p 'Press Enter to close. ' _"
+    return in_terminal(["bash", "-c", script])
+
+
 # ---- command line: daelink laptop ... -----------------------------------------------------------------------
 
 def cli(argv):
