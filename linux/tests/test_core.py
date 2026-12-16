@@ -10,7 +10,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 
-from daelink import __version__, files_model as fm, net, notifier, p256, phone, settings, update  # noqa: E402
+from daelink import APP_ID, __version__, files_model as fm, mirror as mirror_mod, net, notifier, p256, phone, settings, update  # noqa: E402
 
 
 class Notifications(unittest.TestCase):
@@ -255,6 +255,27 @@ class Updates(unittest.TestCase):
             self.assertIn("<Version>%s</Version>" % __version__, f.read())
         with open(os.path.join(root, "android", "app", gradle), encoding="utf-8") as f:
             self.assertIn('versionName = "%s"' % __version__, f.read())
+
+
+class PhoneWindowGrouping(unittest.TestCase):
+    def test_scrcpy_is_started_as_part_of_daelink(self):
+        """The phone window must carry Daelink's app id, or the dock shows it as a separate "scrcpy" app."""
+        with tempfile.TemporaryDirectory() as d:
+            out = os.path.join(d, "env.txt")
+            fake = os.path.join(d, "scrcpy")
+            with open(fake, "w") as f:
+                f.write("#!/bin/sh\nprintf '%s' \"$SDL_APP_ID\" > " + out + "\n")
+            os.chmod(fake, 0o755)
+            s = settings.Settings()
+            s.noFingerprint = True
+            m = mirror_mod.Mirror(s, lambda _: None, lambda: None)
+            with mock.patch.object(mirror_mod, "scrcpy_path", fake), mock.patch.object(mirror_mod.adb, "run"), mock.patch.object(mirror_mod.adb, "path", "/usr/bin/adb"), \
+                    mock.patch.object(mirror_mod.adb, "shell", return_value=""), \
+                    mock.patch.object(mirror_mod.time, "sleep"):
+                m.start("ABC123")
+                m.proc.wait(5)
+            with open(out) as f:
+                self.assertEqual(f.read(), APP_ID)
 
 
 if __name__ == "__main__":

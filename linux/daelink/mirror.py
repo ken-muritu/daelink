@@ -6,7 +6,7 @@ import tempfile
 import threading
 import time
 
-from . import adb, net, security
+from . import APP_ID, adb, net, security
 
 scrcpy_path = None  # set by the launcher
 # Light settings so the phone stays cooler.
@@ -59,6 +59,9 @@ class Mirror:
             args += ["--turn-screen-off", "--stay-awake"]
 
         env = dict(os.environ, ADB=adb.path)  # scrcpy must use the same adb as Daelink
+        # Name the phone window as part of Daelink, so the dock groups it under Daelink's icon
+        # instead of showing a separate "scrcpy" app.
+        env["SDL_APP_ID"] = APP_ID
         # A pseudo-terminal, not a pipe: scrcpy buffers its log when writing to a pipe, so its lines would
         # only arrive when it exits and Daelink could not tell that the phone's video has started.
         master, slave = os.openpty()
