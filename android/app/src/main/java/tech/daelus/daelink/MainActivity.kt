@@ -53,21 +53,22 @@ class MainActivity : AppCompatActivity() {
             .setNegativeButton("Cancel", null).show()
     }
 
-    private fun fillVms(box: LinearLayout, link: String, fleet: Fleet?, err: Throwable?) {
+    private fun fillVms(box: LinearLayout, link: String, fleet: Fleet?, err: Throwable?, offline: Boolean = false) {
         box.removeAllViews()
         if (fleet == null) {
             box.addView(text("Can't reach the VM host (${err?.javaClass?.simpleName}: ${err?.message}). Is Tailscale on, and the laptop awake?", 15f, muted).apply { setPadding(0, dp(12), 0, dp(8)) })
             box.addView(Button(this).apply { text = "Try again"; isAllCaps = false; setOnClickListener { render() } })
             return
         }
+        if (offline) box.addView(text("The VM host laptop is not answering, so these are the last known computers. Opening them still works.", 13f, brass).apply { setPadding(0, dp(8), 0, dp(4)) })
         fleet.vms.forEach { vm ->
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(10), 0, dp(10)) }
             val t = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             t.addView(text(vm.name, 17f, ivory, true))
-            t.addView(text(if (vm.phone) "on your phone" else if (vm.up) "connected on the laptop" else "not connected", 13f, if (vm.phone) brass else muted))
+            t.addView(text(if (offline) "last known" else if (vm.phone) "on your phone" else if (vm.up) "connected on the laptop" else "not connected", 13f, if (vm.phone) brass else muted))
             row.addView(t, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-            if (vm.phone) row.addView(Button(this).apply { text = "Hand back"; isAllCaps = false; setOnClickListener { handBack(link, vm) } })
-            row.addView(Button(this).apply { text = if (vm.phone) "Open" else "Control"; isAllCaps = false; setOnClickListener { control(link, vm) } })
+            if (vm.phone && !offline) row.addView(Button(this).apply { text = "Hand back"; isAllCaps = false; setOnClickListener { handBack(link, vm) } })
+            row.addView(Button(this).apply { text = if (vm.phone) "Open" else "Control"; isAllCaps = false; setOnClickListener { control(link, vm, offline) } })
             box.addView(row)
         }
         if (fleet.machines.isNotEmpty()) {
@@ -82,6 +83,7 @@ class MainActivity : AppCompatActivity() {
                 box.addView(row)
             }
         }
+        if (offline) { box.addView(Button(this).apply { text = "Try the host again"; isAllCaps = false; setOnClickListener { render() } }); return }
         box.addView(Button(this).apply {
             text = "Open the control page"; isAllCaps = false; setTextColor(brass); setBackgroundColor(Color.TRANSPARENT)
             setOnClickListener {
@@ -92,12 +94,12 @@ class MainActivity : AppCompatActivity() {
     }
 
     /** Take the VM from the laptop (pausing its auto-reconnect), then open the live session. */
-    private fun control(link: String, vm: Vm) {
+    private fun control(link: String, vm: Vm, offline: Boolean = false) {
         val pw = Vault.get(this, vm.name)
-        if (pw == null) { askPassword(vm, vm.name) { control(link, vm) }; return }
+        if (pw == null) { askPassword(vm, vm.name) { control(link, vm, offline) }; return }
         Toast.makeText(this, "Opening ${vm.name}...", Toast.LENGTH_SHORT).show()
         Thread {
-            val ok = runCatching { if (!vm.phone) Vms.takeover(link, vm.name) }.isSuccess
+            val ok = offline || runCatching { if (!vm.phone) Vms.takeover(link, vm.name) }.isSuccess
             runOnUiThread {
                 if (ok) Remote.open(this, vm.ip, vm.user, pw)
                 else Toast.makeText(this, "Could not reach the VM host.", Toast.LENGTH_LONG).show()
@@ -157,7 +159,9 @@ class MainActivity : AppCompatActivity() {
             box.addView(text("Checking your VMs...", 15f, muted).apply { setPadding(0, dp(12), 0, dp(8)) })
             Thread {
                 val r = runCatching { Vms.status(vmLink) }
-                runOnUiThread { fillVms(box, vmLink, r.getOrNull(), r.exceptionOrNull()) }
+                r.getOrNull()?.let { Vms.remember(this, it) }
+                val saved = if (r.isFailure) Vms.remembered(this) else null
+                runOnUiThread { fillVms(box, vmLink, r.getOrNull() ?: saved, r.exceptionOrNull(), saved != null) }
             }.start()
             col.addView(Button(this).apply {
                 text = "Change or remove link"; isAllCaps = false; setTextColor(brass); setBackgroundColor(Color.TRANSPARENT)
