@@ -7,7 +7,7 @@ function L($m){ Add-Content "$dir\vmctl.log" ((Get-Date -f "MM-dd HH:mm:ss")+" "
 $vms=@(@{n="WVM4";ip="203.0.113.4"},@{n="WVM1";ip="203.0.113.1"},@{n="WVM2";ip="203.0.113.2"},@{n="WVM3";ip="203.0.113.3"})
 function Status{
   $est=netstat -ano | Select-String "ESTABLISHED" | Select-String ":3389" | Out-String
-  $o=@(); foreach($v in $vms){ $o+=@{name=$v.n;up=[bool]($est -match [regex]::Escape($v.ip));phone=(Test-Path "$dir\takeover-$($v.n)");ip=$v.ip} }
+  $o=@(); foreach($v in $vms){ $o+=@{name=$v.n;up=[bool]($est -match [regex]::Escape($v.ip));phone=(Test-Path "$dir\takeover-$($v.n)");ip=$v.ip;user="YOUR_VM_USER"} }
   @{vms=$o;paused=(Test-Path "$dir\paused");time=(Get-Date -f "HH:mm:ss")} | ConvertTo-Json -Compress -Depth 4
 }
 $page=@'

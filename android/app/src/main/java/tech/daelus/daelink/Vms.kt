@@ -1,12 +1,19 @@
 package tech.daelus.daelink
 
 import android.content.Context
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
 
-/** The Azure VM control link, kept only on this phone. It is opened in the browser, over Tailscale. */
+/** One VM as the host laptop reports it. */
+data class Vm(val name: String, val up: Boolean, val phone: Boolean, val ip: String, val user: String)
+
+/** The Azure VM control link, kept only on this phone, and the calls it allows over Tailscale. */
 object Vms {
     private const val PREFS = "daelink-vms"
     private const val KEY = "link"
     private val linkRe = Regex("^http://([A-Za-z0-9][A-Za-z0-9.\\-]{0,252})(?::(\\d{2,5}))?/?\\?t=([A-Za-z0-9]{16,128})$")
+    private val nameRe = Regex("^WVM[1-4]$")
 
     /** True when [text] looks like http://host[:port]/?t=TOKEN. */
     fun valid(text: String?): Boolean {
@@ -22,4 +29,28 @@ object Vms {
         if (link == null) e.remove(KEY) else e.putString(KEY, link.trim())
         e.apply()
     }
+
+    private fun call(link: String, path: String, extra: String = ""): String {
+        val m = linkRe.matchEntire(link.trim()) ?: throw IllegalArgumentException("bad link")
+        val port = m.groupValues[2].ifEmpty { "80" }
+        val u = URL("http://${m.groupValues[1]}:$port$path?t=${m.groupValues[3]}$extra")
+        val c = u.openConnection() as HttpURLConnection
+        c.connectTimeout = 6000; c.readTimeout = 10000
+        try {
+            if (c.responseCode != 200) throw IllegalStateException("HTTP ${c.responseCode}")
+            return c.inputStream.bufferedReader().readText()
+        } finally { c.disconnect() }
+    }
+
+    /** Blocking: call from a background thread. */
+    fun status(link: String): List<Vm> {
+        val a = JSONObject(call(link, "/api/status")).getJSONArray("vms")
+        return (0 until a.length()).map {
+            val o = a.getJSONObject(it)
+            Vm(o.getString("name"), o.optBoolean("up"), o.optBoolean("phone"), o.optString("ip"), o.optString("user"))
+        }.filter { nameRe.matches(it.name) }
+    }
+
+    fun takeover(link: String, name: String) { require(nameRe.matches(name)); call(link, "/api/takeover", "&vm=$name") }
+    fun handback(link: String, name: String) { require(nameRe.matches(name)); call(link, "/api/handback", "&vm=$name") }
 }

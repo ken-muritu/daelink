@@ -53,6 +53,70 @@ class MainActivity : AppCompatActivity() {
             .setNegativeButton("Cancel", null).show()
     }
 
+    private fun fillVms(box: LinearLayout, link: String, vms: List<Vm>?, err: Throwable?) {
+        box.removeAllViews()
+        if (vms == null) {
+            box.addView(text("Can't reach the VM host (${err?.javaClass?.simpleName}: ${err?.message}). Is Tailscale on, and the laptop awake?", 15f, muted).apply { setPadding(0, dp(12), 0, dp(8)) })
+            box.addView(Button(this).apply { text = "Try again"; isAllCaps = false; setOnClickListener { render() } })
+            return
+        }
+        vms.forEach { vm ->
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(10), 0, dp(10)) }
+            val t = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            t.addView(text(vm.name, 17f, ivory, true))
+            t.addView(text(if (vm.phone) "on your phone" else if (vm.up) "connected on the laptop" else "not connected", 13f, if (vm.phone) brass else muted))
+            row.addView(t, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            if (vm.phone) row.addView(Button(this).apply { text = "Hand back"; isAllCaps = false; setOnClickListener { handBack(link, vm) } })
+            row.addView(Button(this).apply { text = if (vm.phone) "Open" else "Control"; isAllCaps = false; setOnClickListener { control(link, vm) } })
+            box.addView(row)
+        }
+        box.addView(Button(this).apply {
+            text = "Open the control page"; isAllCaps = false; setTextColor(brass); setBackgroundColor(Color.TRANSPARENT)
+            setOnClickListener {
+                try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link))) }
+                catch (e: Exception) { Toast.makeText(this@MainActivity, "No browser found.", Toast.LENGTH_LONG).show() }
+            }
+        })
+    }
+
+    /** Take the VM from the laptop (pausing its auto-reconnect), then open the live session. */
+    private fun control(link: String, vm: Vm) {
+        val pw = Vault.get(this, vm.name)
+        if (pw == null) { askPassword(vm) { control(link, vm) }; return }
+        Toast.makeText(this, "Opening ${vm.name}...", Toast.LENGTH_SHORT).show()
+        Thread {
+            val ok = runCatching { if (!vm.phone) Vms.takeover(link, vm.name) }.isSuccess
+            runOnUiThread {
+                if (ok) Remote.open(this, vm.ip, vm.user, pw)
+                else Toast.makeText(this, "Could not reach the VM host.", Toast.LENGTH_LONG).show()
+            }
+        }.start()
+    }
+
+    private fun handBack(link: String, vm: Vm) {
+        Thread {
+            runCatching { Vms.handback(link, vm.name) }
+            runOnUiThread { render() }
+        }.start()
+    }
+
+    private fun askPassword(vm: Vm, then: () -> Unit) {
+        val input = EditText(this).apply {
+            hint = "${vm.user} password"; setSingleLine()
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setPadding(dp(20), dp(16), dp(20), dp(8))
+        }
+        AlertDialog.Builder(this).setTitle("${vm.name} password")
+            .setMessage("Saved only on this phone, locked by its hardware keystore. Asked once.")
+            .setView(input)
+            .setPositiveButton("Save and open") { _, _ ->
+                val v = input.text.toString()
+                if (v.isEmpty()) return@setPositiveButton
+                Vault.put(this, vm.name, v); then()
+            }
+            .setNegativeButton("Cancel", null).show()
+    }
+
     private fun render() {
         Trust.publicKeyB64()
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(24), dp(48), dp(24), dp(24)) }
@@ -65,17 +129,17 @@ class MainActivity : AppCompatActivity() {
         col.addView(text("AZURE VMS", 12f, muted, true).apply { typeface = Typeface.MONOSPACE; setPadding(0, dp(28), 0, 0) })
         val vmLink = Vms.get(this)
         if (vmLink == null) {
-            col.addView(text("One tap to open and keep your four VMs connected, from the laptop that holds them.", 15f, muted)
+            col.addView(text("See and control your four VMs from here, over Tailscale.", 15f, muted)
                 .apply { setPadding(0, dp(12), 0, dp(8)) })
             col.addView(Button(this).apply { text = "Set VM link"; isAllCaps = false; setOnClickListener { askVmLink(null) } })
         } else {
-            col.addView(Button(this).apply {
-                text = "Open VM control"; isAllCaps = false
-                setOnClickListener {
-                    try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(vmLink))) }
-                    catch (e: Exception) { Toast.makeText(this@MainActivity, "No browser found.", Toast.LENGTH_LONG).show() }
-                }
-            })
+            val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            col.addView(box)
+            box.addView(text("Checking your VMs...", 15f, muted).apply { setPadding(0, dp(12), 0, dp(8)) })
+            Thread {
+                val r = runCatching { Vms.status(vmLink) }
+                runOnUiThread { fillVms(box, vmLink, r.getOrNull(), r.exceptionOrNull()) }
+            }.start()
             col.addView(Button(this).apply {
                 text = "Change or remove link"; isAllCaps = false; setTextColor(brass); setBackgroundColor(Color.TRANSPARENT)
                 setOnClickListener { askVmLink(vmLink) }
