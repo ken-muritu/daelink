@@ -7,9 +7,9 @@ import com.freerdp.freerdpcore.presentation.SessionActivity
 
 /** Opens a live, touch-controlled Remote Desktop session using the built-in engine (FreeRDP). */
 object Remote {
-    fun open(c: Context, host: String, user: String, password: String) {
+    fun open(c: Context, host: String, user: String, password: String, port: Int = 3389) {
         val uri = Uri.Builder().scheme("freerdp")
-            .encodedAuthority(Uri.encode(user) + "@" + host + ":3389")
+            .encodedAuthority(Uri.encode(user) + "@" + host + ":" + port)
             .path("/connect")
             .appendQueryParameter("p", password)
             .appendQueryParameter("cert", "tofu")      // trust a machine on first use, warn if it ever changes

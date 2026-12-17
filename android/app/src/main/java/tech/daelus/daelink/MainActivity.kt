@@ -53,14 +53,15 @@ class MainActivity : AppCompatActivity() {
             .setNegativeButton("Cancel", null).show()
     }
 
-    private fun fillVms(box: LinearLayout, link: String, vms: List<Vm>?, err: Throwable?) {
+    private fun fillVms(box: LinearLayout, link: String, fleet: Fleet?, err: Throwable?) {
+        val vms = fleet?.vms
         box.removeAllViews()
         if (vms == null) {
             box.addView(text("Can't reach the VM host (${err?.javaClass?.simpleName}: ${err?.message}). Is Tailscale on, and the laptop awake?", 15f, muted).apply { setPadding(0, dp(12), 0, dp(8)) })
             box.addView(Button(this).apply { text = "Try again"; isAllCaps = false; setOnClickListener { render() } })
             return
         }
-        vms.forEach { vm ->
+        vms!!.forEach { vm ->
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(10), 0, dp(10)) }
             val t = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             t.addView(text(vm.name, 17f, ivory, true))
@@ -69,6 +70,18 @@ class MainActivity : AppCompatActivity() {
             if (vm.phone) row.addView(Button(this).apply { text = "Hand back"; isAllCaps = false; setOnClickListener { handBack(link, vm) } })
             row.addView(Button(this).apply { text = if (vm.phone) "Open" else "Control"; isAllCaps = false; setOnClickListener { control(link, vm) } })
             box.addView(row)
+        }
+        if (fleet.machines.isNotEmpty()) {
+            box.addView(text("MY COMPUTERS", 12f, muted, true).apply { typeface = Typeface.MONOSPACE; setPadding(0, dp(20), 0, 0) })
+            fleet.machines.forEach { m ->
+                val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(10), 0, dp(10)) }
+                val t = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                t.addView(text(m.name, 17f, ivory, true))
+                t.addView(text("see and control its screen", 13f, muted))
+                row.addView(t, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                row.addView(Button(this).apply { text = "Control"; isAllCaps = false; setOnClickListener { openMachine(m) } })
+                box.addView(row)
+            }
         }
         box.addView(Button(this).apply {
             text = "Open the control page"; isAllCaps = false; setTextColor(brass); setBackgroundColor(Color.TRANSPARENT)
@@ -82,7 +95,7 @@ class MainActivity : AppCompatActivity() {
     /** Take the VM from the laptop (pausing its auto-reconnect), then open the live session. */
     private fun control(link: String, vm: Vm) {
         val pw = Vault.get(this, vm.name)
-        if (pw == null) { askPassword(vm) { control(link, vm) }; return }
+        if (pw == null) { askPassword(vm, vm.name) { control(link, vm) }; return }
         Toast.makeText(this, "Opening ${vm.name}...", Toast.LENGTH_SHORT).show()
         Thread {
             val ok = runCatching { if (!vm.phone) Vms.takeover(link, vm.name) }.isSuccess
@@ -93,6 +106,13 @@ class MainActivity : AppCompatActivity() {
         }.start()
     }
 
+    /** A laptop you sit at: no takeover step, just open its screen. */
+    private fun openMachine(m: Vm) {
+        val pw = Vault.get(this, "pc-" + m.name)
+        if (pw == null) { askPassword(m, "pc-" + m.name) { openMachine(m) }; return }
+        Remote.open(this, m.ip, m.user, pw, m.port)
+    }
+
     private fun handBack(link: String, vm: Vm) {
         Thread {
             runCatching { Vms.handback(link, vm.name) }
@@ -100,7 +120,7 @@ class MainActivity : AppCompatActivity() {
         }.start()
     }
 
-    private fun askPassword(vm: Vm, then: () -> Unit) {
+    private fun askPassword(vm: Vm, key: String, then: () -> Unit) {
         val input = EditText(this).apply {
             hint = "${vm.user} password"; setSingleLine()
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
@@ -112,7 +132,7 @@ class MainActivity : AppCompatActivity() {
             .setPositiveButton("Save and open") { _, _ ->
                 val v = input.text.toString()
                 if (v.isEmpty()) return@setPositiveButton
-                Vault.put(this, vm.name, v); then()
+                Vault.put(this, key, v); then()
             }
             .setNegativeButton("Cancel", null).show()
     }
