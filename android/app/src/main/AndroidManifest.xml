@@ -18,12 +18,13 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
     <queries><package android:name="com.tailscale.ipn" /></queries>
     <application
+        android:name="com.freerdp.freerdpcore.application.GlobalApp"
         android:label="Daelink"
         android:icon="@mipmap/ic_launcher"
         android:allowBackup="false"
         android:usesCleartextTraffic="true"
         android:theme="@style/Theme.Daelink"
-        tools:replace="android:theme">
+        tools:replace="android:theme,android:name">
         <!-- Only Daelink starts a session; nothing outside the app may. -->
         <activity android:name="com.freerdp.freerdpcore.presentation.SessionActivity" android:exported="false" tools:replace="android:exported" />
         <activity android:name="com.freerdp.freerdpcore.presentation.ShortcutsActivity" android:exported="false" tools:replace="android:exported" />
