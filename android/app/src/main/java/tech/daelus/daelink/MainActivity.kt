@@ -54,14 +54,13 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun fillVms(box: LinearLayout, link: String, fleet: Fleet?, err: Throwable?) {
-        val vms = fleet?.vms
         box.removeAllViews()
-        if (vms == null) {
+        if (fleet == null) {
             box.addView(text("Can't reach the VM host (${err?.javaClass?.simpleName}: ${err?.message}). Is Tailscale on, and the laptop awake?", 15f, muted).apply { setPadding(0, dp(12), 0, dp(8)) })
             box.addView(Button(this).apply { text = "Try again"; isAllCaps = false; setOnClickListener { render() } })
             return
         }
-        vms!!.forEach { vm ->
+        fleet.vms.forEach { vm ->
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(10), 0, dp(10)) }
             val t = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             t.addView(text(vm.name, 17f, ivory, true))
