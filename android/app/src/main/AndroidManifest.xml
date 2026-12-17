@@ -14,7 +14,8 @@
         android:label="Daelink"
         android:icon="@mipmap/ic_launcher"
         android:allowBackup="false"
-        android:theme="@style/Theme.Daelink">
+        android:theme="@style/Theme.Daelink"
+        tools:replace="android:theme">
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
