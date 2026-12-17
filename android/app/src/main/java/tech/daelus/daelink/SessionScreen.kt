@@ -3,6 +3,8 @@ package tech.daelus.daelink
 import android.app.Activity
 import android.app.Application
 import android.content.Context
+import android.content.Intent
+import android.util.Log
 import android.content.pm.ActivityInfo
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
@@ -20,6 +22,7 @@ import com.freerdp.freerdpcore.presentation.SessionActivity
 object SessionScreen : Application.ActivityLifecycleCallbacks {
     private const val PREFS = "daelink-screen"
     private var installed = false
+    var password: String? = null
 
     private fun landscape(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("landscape", true)
 
@@ -48,6 +51,10 @@ object SessionScreen : Application.ActivityLifecycleCallbacks {
 
     override fun onActivityCreated(a: Activity, b: Bundle?) {
         if (a !is SessionActivity) return
+        password?.let { pw ->
+            a.intent.data?.let { a.intent = Intent(a.intent).setData(it.buildUpon().appendQueryParameter("p", pw).build()) }
+            password = null
+        }
         orient(a)
         a.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }
@@ -76,9 +83,9 @@ object SessionScreen : Application.ActivityLifecycleCallbacks {
             val turned = width != 0 && now != width
             width = now
             if (turned) v.postDelayed({
-                GlobalApp.getSessions().lastOrNull()?.let {
-                    com.freerdp.freerdpcore.services.LibFreeRDP.sendMonitorLayout(it.instance, v.width and 1.inv(), v.height and 1.inv())
-                }
+                val w = v.width and 1.inv(); val h = v.height and 1.inv()
+                val sent = GlobalApp.getSessions().map { com.freerdp.freerdpcore.services.LibFreeRDP.sendMonitorLayout(it.instance, w, h) }
+                Log.i("Daelink", "screen turned: asked for ${w}x$h, sent=$sent")
             }, 700)
         })
     }
