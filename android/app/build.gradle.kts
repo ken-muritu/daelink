@@ -38,3 +38,4 @@ dependencies {
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation(project(":freeRDPCore"))
 }
+kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
