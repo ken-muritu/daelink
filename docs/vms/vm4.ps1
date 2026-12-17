@@ -31,6 +31,11 @@ $est = netstat -ano | Select-String "ESTABLISHED" | Select-String ":3389" | Out-
 $launched=@()
 foreach($v in $vms){
   if($Only -and $v.n -ne $Only){ continue }
+  $tf="$dir\takeover-$($v.n)"
+  if(Test-Path $tf){
+    if(((Get-Date)-(Get-Item $tf).LastWriteTime).TotalHours -lt 4 -and -not $Only){ continue }   # phone has this VM
+    if(((Get-Date)-(Get-Item $tf).LastWriteTime).TotalHours -ge 4){ Remove-Item $tf -Force -EA SilentlyContinue; L "$($v.n) takeover expired" }
+  }
   if($est -notmatch [regex]::Escape($v.ip)){
     L "$($v.n) down -> relaunch"; if($Dry){ "$($v.n) DOWN"; continue }
     $launched+=$v

@@ -26,6 +26,13 @@ Paste the link `http://<tailscale address>:8765/?t=<token>` once:
 The card shows how many VMs are connected, and offers Open all, Reconnect for any that are down, Pause or Resume the
 watchdog, and Open page. The link stays on the device and only works on your Tailscale network.
 
+## Control a VM from the phone
+
+On the control page, **Control from phone** on a VM pauses the watchdog for that VM (for up to 4 hours) and opens
+Microsoft's Remote Desktop (Windows App) on the phone, straight into that machine. Install it from the Play Store once and
+save the VM password in it. **Hand back to HP** reconnects the host laptop's window and clears the pause. While the phone
+has a VM, the host laptop's window for it is disconnected, because a VM allows one session at a time.
+
 ## Honest limits
 
 - A remote machine allows one session at a time. If another computer connects to it, the host laptop's window is taken.
