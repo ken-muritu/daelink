@@ -14,6 +14,8 @@ DEFAULTS = {
     "filesPreview": False, "phoneKeys": None, "noUpdateCheck": False, "noAutoUpdate": False,
     # Linux only: where the phone was last reached when both were on the same Wi-Fi, and which phone that was.
     "phoneAddress": None, "phoneId": None, "welcomed": False,
+    # The Azure VM control link (see vms.py); empty until the user pastes it.
+    "vmControl": None,
 }
 
 
@@ -39,6 +41,8 @@ class Settings:
             s.title = "Phone"
         if not isinstance(s.phoneKeys, list):
             s.phoneKeys = None
+        if not isinstance(s.vmControl, str):
+            s.vmControl = None
         return s
 
     def save(self, file=None):

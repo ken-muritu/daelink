@@ -83,11 +83,82 @@ namespace Daelink
                     Fit();
                 })));
             }
+            RenderVmCard();
             var add = new Button { Text = "Add a Windows laptop...", Size = new Size(324, 34), Margin = new Padding(18, 8, 18, 0) };
             add.Click += (s, e) => AddLaptopDialog(null);
             laptopsBox.Controls.Add(add);
             Brand.Apply(laptopsBox);
             Fit();
+        }
+
+        void RenderVmCard()
+        {
+            var link = settings.VmControl;
+            Label state; FlowLayoutPanel row;
+            if (string.IsNullOrEmpty(link) || Vms.Parse(link) == null)
+            {
+                var c = NewCard("Azure VMs", "One tap to open and keep your four VMs connected.", out state, out row);
+                laptopsBox.Controls.Add(c);
+                FillActions(row, new[] { Tuple.Create("Set link...", (Action)VmLinkDialog, true) });
+                return;
+            }
+            var card = NewCard("Azure VMs", "Checking...", out state, out row);
+            laptopsBox.Controls.Add(card);
+            FillActions(row, new[] { Tuple.Create("Change link", (Action)VmLinkDialog, false) });
+            var st = state; var rw = row; var cd = card;
+            Task.Run(() => Vms.Status(link)).ContinueWith(t => BeginInvoke(new Action(() =>
+            {
+                if (cd.IsDisposed) return;
+                var acts = new List<Tuple<string, Action, bool>>();
+                if (t.IsFaulted)
+                {
+                    var ex = t.Exception.GetBaseException();
+                    st.Text = "\u2717 " + ex.Message;
+                    acts.Add(Tuple.Create("Try again", (Action)RenderLaptops, true));
+                    acts.Add(Tuple.Create("Change link", (Action)VmLinkDialog, false));
+                }
+                else
+                {
+                    var res = t.Result;
+                    st.Text = (res.Vms.All(v => v.Up) ? "\u2713 " : "\u2717 ") + Vms.Summary(res);
+                    acts.Add(Tuple.Create("Open all", (Action)(() => VmDo(() => Vms.OpenAll(link), "Opening the VMs...")), true));
+                    foreach (var v in res.Vms.Where(v => !v.Up))
+                    {
+                        var name = v.Name;
+                        acts.Add(Tuple.Create("Reconnect " + name, (Action)(() => VmDo(() => Vms.Reconnect(link, name), "Reconnecting...")), false));
+                    }
+                    var pause = !res.Paused;
+                    acts.Add(Tuple.Create(res.Paused ? "Resume watchdog" : "Pause watchdog", (Action)(() => VmDo(() => Vms.SetPaused(link, pause), "Done.")), false));
+                    acts.Add(Tuple.Create("Open page", (Action)(() => System.Diagnostics.Process.Start(Vms.PageUrl(link))), false));
+                    acts.Add(Tuple.Create("Refresh", (Action)RenderLaptops, false));
+                }
+                FillActions(rw, acts);
+                Fit();
+            })));
+        }
+
+        void VmDo(Action work, string message)
+        {
+            SetStatus(message);
+            Task.Run(work).ContinueWith(t => BeginInvoke(new Action(() =>
+            {
+                if (t.IsFaulted) { SetStatus(t.Exception.GetBaseException().Message); return; }
+                var timer = new System.Windows.Forms.Timer { Interval = 5000 };
+                timer.Tick += (s, e) => { timer.Stop(); timer.Dispose(); if (!IsDisposed) RenderLaptops(); };
+                timer.Start();
+            })));
+        }
+
+        void VmLinkDialog()
+        {
+            var text = Microsoft.VisualBasic.Interaction.InputBox(
+                "Paste the VM control link (it looks like http://100.x.x.x:8765/?t=...). It stays on this laptop and works only on your Tailscale network. Leave it empty to remove it.",
+                "Azure VMs link", settings.VmControl ?? "").Trim();
+            if (text == (settings.VmControl ?? "")) return;
+            if (text.Length > 0 && Vms.Parse(text) == null) { SetStatus("That is not a VM control link."); return; }
+            settings.VmControl = text.Length == 0 ? null : text;
+            SaveSettings();
+            RenderLaptops();
         }
 
         void LaptopDo(Action<Laptop> fn, Laptop item)

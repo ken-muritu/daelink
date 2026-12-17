@@ -13,7 +13,7 @@ gi.require_version("Gdk", "4.0")
 gi.require_version("GdkPixbuf", "2.0")
 from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk  # noqa: E402
 
-from . import APP_ID, __version__, adb, desktop, laptops, mirror as mirror_mod, net, notifier, settings as settings_mod, update  # noqa: E402
+from . import APP_ID, __version__, adb, desktop, laptops, mirror as mirror_mod, net, notifier, settings as settings_mod, update, vms  # noqa: E402
 from .mirror import Mirror  # noqa: E402
 from .phone import Phone  # noqa: E402
 from .qrcodegen import QrCode  # noqa: E402
@@ -814,9 +814,90 @@ class Panel(Gtk.ApplicationWindow):
                 GLib.idle_add(lambda: (state.set_label(text), fill(row, acts), False)[-1])
             state, row = card(item["name"], "Checking...", [("Remove", gone, False)])
             threading.Thread(target=probe, args=(item, state, row), daemon=True).start()
+        self._vm_card(card)
         add = Gtk.Button(label="Add a Windows laptop...")
         add.connect("clicked", lambda _b: self.add_laptop_dialog(self, self.render_devices))
         box.append(add)
+
+    # ---- Azure VMs (control service on the laptop that holds the Remote Desktop windows) -------------------------
+
+    def _vm_card(self, card):
+        link = self.settings.vmControl
+        if not link or not vms.parse(link):
+            card("Azure VMs", "One tap to open and keep your four VMs connected.",
+                 [("Set link...", self.vm_link_dialog, True)])
+            return
+        state, row = card("Azure VMs", "Checking...", [("Change link", self.vm_link_dialog, False)])
+
+        def probe():
+            try:
+                st = vms.status(link)
+                text = ("\u2713 " if all(v.get("up") for v in st.get("vms", [])) else "\u2717 ") + vms.summary(st)
+                acts = [("Open all", lambda: self._vm_do(vms.open_all, link, "Opening the VMs..."), True)]
+                acts += [("Reconnect " + v["name"], lambda n=v["name"]: self._vm_do(vms.reconnect, link, "Reconnecting...", n), False)
+                         for v in st.get("vms", []) if not v.get("up")]
+                acts += [("Resume watchdog" if st.get("paused") else "Pause watchdog",
+                          lambda p=not st.get("paused"): self._vm_do(vms.set_paused, link, "Done.", p), False),
+                         ("Open page", lambda: Gio.AppInfo.launch_default_for_uri(vms.page_url(link), None), False),
+                         ("Refresh", self.render_devices, False)]
+            except RuntimeError as ex:
+                text = "\u2717 " + str(ex)
+                acts = [("Try again", self.render_devices, True), ("Change link", self.vm_link_dialog, False)]
+            GLib.idle_add(lambda: (state.set_label(text), self._fill_row(row, acts), False)[-1])
+        threading.Thread(target=probe, daemon=True).start()
+
+    def _fill_row(self, row, actions):
+        child = row.get_first_child()
+        while child:
+            nxt = child.get_next_sibling()
+            row.remove(child)
+            child = nxt
+        for text, fn, primary in actions:
+            b = Gtk.Button(label=text)
+            b.connect("clicked", lambda _b, fn=fn: fn())
+            if primary:
+                b.add_css_class("dl-primary")
+            row.append(b)
+
+    def _vm_do(self, fn, link, message, *args):
+        self.set_status(message)
+
+        def work():
+            try:
+                fn(link, *args)
+                GLib.timeout_add_seconds(5, lambda: (self.render_devices(), False)[-1])
+            except RuntimeError as ex:
+                GLib.idle_add(lambda: (self.set_status(str(ex)), False)[-1])
+        threading.Thread(target=work, daemon=True).start()
+
+    def vm_link_dialog(self):
+        d, box = self._dialog("Azure VMs link")
+        box.append(Gtk.Label(wrap=True, xalign=0, max_width_chars=48, label=(
+            "Paste the VM control link (it looks like http://100.x.x.x:8765/?t=...). It stays on this laptop, "
+            "and works only on your Tailscale network.")))
+        entry = Gtk.Entry(text=self.settings.vmControl or "")
+        entry.set_width_chars(44)
+        note = Gtk.Label(xalign=0, wrap=True, max_width_chars=48)
+        ok = Gtk.Button(label="Save", halign=Gtk.Align.END)
+        ok.add_css_class("dl-primary")
+        for w in (entry, note, ok):
+            box.append(w)
+
+        def save(_b=None):
+            text = entry.get_text().strip()
+            if not text:
+                self.settings.vmControl = None
+            elif vms.parse(text):
+                self.settings.vmControl = text
+            else:
+                note.set_label("That is not a VM control link.")
+                return
+            self.save_settings()
+            d.destroy()
+            self.render_devices()
+        ok.connect("clicked", save)
+        entry.connect("activate", save)
+        d.present()
 
     def _link_setup(self):
         if not laptops.setup_link():
