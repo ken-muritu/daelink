@@ -38,6 +38,14 @@ The app now has the internet permission (a session needs it) and allows plain ht
 inside your Tailscale network. The engine's camera, microphone and storage permissions are removed, and its own screens are not
 reachable from other apps.
 
+## Your own computers too
+
+The control service also lists the laptops (MY COMPUTERS: name, Tailscale address, RDP port, user, optional graphics mode) so the
+phone can see and control them with the same session screen. Windows: turn Remote Desktop on (a Pro edition) and sign in with the
+account's password. Linux (GNOME): `grdctl rdp set-tls-cert/set-tls-key/set-credentials` then `grdctl rdp enable`; it shares the
+live screen. Connecting to a Windows laptop takes over whoever is viewing it. Some machines drop a default-graphics session;
+`gfx: rfx` in the entry fixes that.
+
 ## Honest limits
 
 - A remote machine allows one session at a time. If another computer connects to it, the host laptop's window is taken.
