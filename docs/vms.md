@@ -26,12 +26,17 @@ Paste the link `http://<tailscale address>:8765/?t=<token>` once:
 The card shows how many VMs are connected, and offers Open all, Reconnect for any that are down, Pause or Resume the
 watchdog, and Open page. The link stays on the device and only works on your Tailscale network.
 
-## Control a VM from the phone
+## Control a VM from the phone, inside Daelink
 
-On the control page, **Control from phone** on a VM pauses the watchdog for that VM (for up to 4 hours) and opens
-Microsoft's Remote Desktop (Windows App) on the phone, straight into that machine. Install it from the Play Store once and
-save the VM password in it. **Hand back to HP** reconnects the host laptop's window and clears the pause. While the phone
-has a VM, the host laptop's window for it is disconnected, because a VM allows one session at a time.
+The Android app has the Remote Desktop engine built in (FreeRDP, Apache-2.0). The AZURE VMS section lists your VMs with a
+**Control** button each. It pauses the watchdog for that VM (up to 4 hours), takes the VM from the host laptop and opens a live,
+touch-controlled session. The VM password is asked once and kept encrypted by the phone's hardware keystore. **Hand back**
+reconnects the host laptop's window and clears the pause. While the phone holds a VM, the host's window for it is disconnected,
+because a VM allows one session at a time. The control page has the same Control and Hand back buttons for any other RDP app.
+
+The app now has the internet permission (a session needs it) and allows plain http for the control link, which only travels
+inside your Tailscale network. The engine's camera, microphone and storage permissions are removed, and its own screens are not
+reachable from other apps.
 
 ## Honest limits
 
