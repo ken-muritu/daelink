@@ -8,7 +8,8 @@ $vms=@(@{n="WVM4";ip="203.0.113.4"},@{n="WVM1";ip="203.0.113.1"},@{n="WVM2";ip="
 function Status{
   $est=netstat -ano | Select-String "ESTABLISHED" | Select-String ":3389" | Out-String
   $o=@(); foreach($v in $vms){ $o+=@{name=$v.n;up=[bool]($est -match [regex]::Escape($v.ip));phone=(Test-Path "$dir\takeover-$($v.n)");ip=$v.ip;user="YOUR_VM_USER"} }
-  @{vms=$o;paused=(Test-Path "$dir\paused");time=(Get-Date -f "HH:mm:ss")} | ConvertTo-Json -Compress -Depth 4
+  $m=@(@{name="HP";ip=$ip;port=3390;user="YOUR_WINDOWS_USER";gfx="rfx"},@{name="Lenovo";ip="100.x.y.w";port=3389;user="YOUR_LINUX_USER"})
+  @{vms=$o;machines=$m;paused=(Test-Path "$dir\paused");time=(Get-Date -f "HH:mm:ss")} | ConvertTo-Json -Compress -Depth 4
 }
 $page=@'
 <!doctype html><meta name=viewport content="width=device-width,initial-scale=1"><title>VMs</title>

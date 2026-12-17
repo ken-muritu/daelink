@@ -6,7 +6,10 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /** One VM as the host laptop reports it. */
-data class Vm(val name: String, val up: Boolean, val phone: Boolean, val ip: String, val user: String)
+data class Vm(val name: String, val up: Boolean, val phone: Boolean, val ip: String, val user: String, val port: Int = 3389, val gfx: String = "")
+
+/** The VMs and the other computers the host reports. */
+data class Fleet(val vms: List<Vm>, val machines: List<Vm>)
 
 /** The Azure VM control link, kept only on this phone, and the calls it allows over Tailscale. */
 object Vms {
@@ -43,12 +46,17 @@ object Vms {
     }
 
     /** Blocking: call from a background thread. */
-    fun status(link: String): List<Vm> {
-        val a = JSONObject(call(link, "/api/status")).getJSONArray("vms")
-        return (0 until a.length()).map {
-            val o = a.getJSONObject(it)
-            Vm(o.getString("name"), o.optBoolean("up"), o.optBoolean("phone"), o.optString("ip"), o.optString("user"))
-        }.filter { nameRe.matches(it.name) }
+    fun status(link: String): Fleet {
+        val root = JSONObject(call(link, "/api/status"))
+        fun list(key: String): List<Vm> {
+            val a = root.optJSONArray(key) ?: return emptyList()
+            return (0 until a.length()).map {
+                val o = a.getJSONObject(it)
+                Vm(o.getString("name"), o.optBoolean("up"), o.optBoolean("phone"), o.optString("ip"), o.optString("user"), o.optInt("port", 3389), o.optString("gfx"))
+            }
+        }
+        return Fleet(list("vms").filter { nameRe.matches(it.name) },
+            list("machines").filter { it.name.matches(Regex("^[A-Za-z0-9 _-]{1,24}$")) && it.port in 1..65535 })
     }
 
     fun takeover(link: String, name: String) { require(nameRe.matches(name)); call(link, "/api/takeover", "&vm=$name") }
