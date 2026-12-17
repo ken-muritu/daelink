@@ -59,6 +59,23 @@ object Vms {
             list("machines").filter { it.name.matches(Regex("^[A-Za-z0-9 _-]{1,24}$")) && it.port in 1..65535 })
     }
 
+    /** The last list the host gave, so computers and VMs can still be opened when the host laptop is off. */
+    fun remember(c: Context, f: Fleet) {
+        fun arr(l: List<Vm>) = org.json.JSONArray().apply { l.forEach { v -> put(JSONObject().put("name", v.name).put("ip", v.ip).put("user", v.user).put("port", v.port).put("gfx", v.gfx)) } }
+        c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString("fleet", JSONObject().put("vms", arr(f.vms)).put("machines", arr(f.machines)).toString()).apply()
+    }
+
+    fun remembered(c: Context): Fleet? {
+        val raw = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("fleet", null) ?: return null
+        return try {
+            val root = JSONObject(raw)
+            fun list(k: String): List<Vm> { val a = root.getJSONArray(k); return (0 until a.length()).map { i -> val o = a.getJSONObject(i)
+                Vm(o.getString("name"), false, false, o.getString("ip"), o.getString("user"), o.optInt("port", 3389), o.optString("gfx")) } }
+            Fleet(list("vms"), list("machines"))
+        } catch (e: Exception) { null }
+    }
+
     fun takeover(link: String, name: String) { require(nameRe.matches(name)); call(link, "/api/takeover", "&vm=$name") }
     fun handback(link: String, name: String) { require(nameRe.matches(name)); call(link, "/api/handback", "&vm=$name") }
 }
