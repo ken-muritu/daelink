@@ -14,7 +14,6 @@ import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.TextView
 import com.freerdp.freerdpcore.application.GlobalApp
-import com.freerdp.freerdpcore.presentation.ApplicationSettingsActivity
 import com.freerdp.freerdpcore.presentation.SessionActivity
 
 /** Gives the remote desktop the whole screen: full screen, a matching size, and a rotate button. */
@@ -26,7 +25,7 @@ object SessionScreen : Application.ActivityLifecycleCallbacks {
 
     fun prepare(c: Context) {
         if (!installed) { (c.applicationContext as Application).registerActivityLifecycleCallbacks(this); installed = true }
-        ApplicationSettingsActivity.get(c).edit()
+        c.getSharedPreferences(c.packageName + "_preferences", Context.MODE_PRIVATE).edit()   // the engine's own settings
             .putBoolean("ui.hide_status_bar", true)
             .putBoolean("ui.hide_navigation_bar", true)
             .apply()
