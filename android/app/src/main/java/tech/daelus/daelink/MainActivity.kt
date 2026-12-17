@@ -1,15 +1,20 @@
 package tech.daelus.daelink
 
 import android.app.AlertDialog
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.graphics.Color
 import android.graphics.Typeface
 import android.os.Bundle
 import android.view.Gravity
 import android.widget.Button
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import java.text.DateFormat
 import java.util.Date
@@ -28,6 +33,26 @@ class MainActivity : AppCompatActivity() {
         text = s; textSize = size; setTextColor(color); if (bold) typeface = Typeface.DEFAULT_BOLD
     }
 
+    /** Paste the link (offered from the clipboard when it looks right). Empty removes it. */
+    private fun askVmLink(current: String?) {
+        val clip = (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).primaryClip
+            ?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString()
+        val input = EditText(this).apply {
+            setText(current ?: clip?.takeIf { Vms.valid(it) } ?: ""); hint = "http://100.x.x.x:8765/?t=..."
+            setSingleLine(); setPadding(dp(20), dp(16), dp(20), dp(8))
+        }
+        AlertDialog.Builder(this).setTitle("VM control link")
+            .setMessage("Paste the link from your laptop. It stays on this phone and works only on your Tailscale network. Leave it empty to remove it.")
+            .setView(input)
+            .setPositiveButton("Save") { _, _ ->
+                val v = input.text.toString().trim()
+                if (v.isEmpty()) { Vms.set(this, null); render() }
+                else if (Vms.valid(v)) { Vms.set(this, v); render() }
+                else Toast.makeText(this, "That is not a VM control link.", Toast.LENGTH_LONG).show()
+            }
+            .setNegativeButton("Cancel", null).show()
+    }
+
     private fun render() {
         Trust.publicKeyB64()
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(24), dp(48), dp(24), dp(24)) }
@@ -37,6 +62,25 @@ class MainActivity : AppCompatActivity() {
             text = "Connect without a cable"; isAllCaps = false
             setOnClickListener { startActivity(Intent(this@MainActivity, SetupActivity::class.java)) }
         })
+        col.addView(text("AZURE VMS", 12f, muted, true).apply { typeface = Typeface.MONOSPACE; setPadding(0, dp(28), 0, 0) })
+        val vmLink = Vms.get(this)
+        if (vmLink == null) {
+            col.addView(text("One tap to open and keep your four VMs connected, from the laptop that holds them.", 15f, muted)
+                .apply { setPadding(0, dp(12), 0, dp(8)) })
+            col.addView(Button(this).apply { text = "Set VM link"; isAllCaps = false; setOnClickListener { askVmLink(null) } })
+        } else {
+            col.addView(Button(this).apply {
+                text = "Open VM control"; isAllCaps = false
+                setOnClickListener {
+                    try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(vmLink))) }
+                    catch (e: Exception) { Toast.makeText(this@MainActivity, "No browser found.", Toast.LENGTH_LONG).show() }
+                }
+            })
+            col.addView(Button(this).apply {
+                text = "Change or remove link"; isAllCaps = false; setTextColor(brass); setBackgroundColor(Color.TRANSPARENT)
+                setOnClickListener { askVmLink(vmLink) }
+            })
+        }
         col.addView(text("TRUSTED LAPTOPS", 12f, muted, true).apply { typeface = Typeface.MONOSPACE })
 
         val pcs = Trust.list(this)
