@@ -7,7 +7,7 @@ function L($m){ Add-Content "$dir\vmctl.log" ((Get-Date -f "MM-dd HH:mm:ss")+" "
 $vms=@(@{n="WVM4";ip="203.0.113.4"},@{n="WVM1";ip="203.0.113.1"},@{n="WVM2";ip="203.0.113.2"},@{n="WVM3";ip="203.0.113.3"})
 function Status{
   $est=netstat -ano | Select-String "ESTABLISHED" | Select-String ":3389" | Out-String
-  $o=@(); foreach($v in $vms){ $o+=@{name=$v.n;up=[bool]($est -match [regex]::Escape($v.ip))} }
+  $o=@(); foreach($v in $vms){ $o+=@{name=$v.n;up=[bool]($est -match [regex]::Escape($v.ip));phone=(Test-Path "$dir\takeover-$($v.n)");ip=$v.ip} }
   @{vms=$o;paused=(Test-Path "$dir\paused");time=(Get-Date -f "HH:mm:ss")} | ConvertTo-Json -Compress -Depth 4
 }
 $page=@'
@@ -26,9 +26,11 @@ button.s{background:#2a4573;color:#f4efe4;padding:9px;font-size:14px}small{opaci
 <script>
 const T="__T__";let P=false;
 async function r(){try{const s=await (await fetch('/api/status?t='+T)).json();P=s.paused;
-g.innerHTML=s.vms.map(v=>`<div class="c ${v.up?'up':''}"><b><span class=d></span>${v.name}</b><small>${v.up?'connected':'down'}</small><button class=s onclick="go('reconnect','&vm=${v.name}')">Reconnect</button></div>`).join('');
+g.innerHTML=s.vms.map(v=>`<div class="c ${v.up?'up':''}"><b><span class=d></span>${v.name}</b><small>${v.phone?'on your phone':(v.up?'connected on HP':'down')}</small>`+(v.phone?`<button onclick="back('${v.name}')">Hand back to HP</button>`:`<button onclick="take('${v.name}','${v.ip}')">Control from phone</button><button class=s onclick="go('reconnect','&vm=${v.name}')">Reconnect on HP</button>`)+`</div>`).join('');
 p.textContent=P?'Watchdog paused - tap to resume':'Watchdog on - tap to pause';m.textContent='updated '+s.time}catch(e){m.textContent='HP not reachable'}}
 async function go(a,x=''){m.textContent='working...';await fetch('/api/'+a+'?t='+T+x).catch(()=>{});setTimeout(r,4000)}
+async function take(n,ip){m.textContent='switching to phone...';await fetch('/api/takeover?t='+T+'&vm='+n).catch(()=>{});location.href='rdp://full%20address=s:'+ip+':3389&username=s:YOUR_VM_USER&screen%20mode%20id=i:2'}
+async function back(n){m.textContent='handing back...';await fetch('/api/handback?t='+T+'&vm='+n).catch(()=>{});setTimeout(r,5000)}
 r();setInterval(r,6000)
 </script>
 '@
@@ -48,6 +50,8 @@ while($true){
         "/api/status"  { $body=Status }
         "/api/open"    { Start-Process powershell.exe -WindowStyle Hidden -ArgumentList "-NoProfile","-ExecutionPolicy","Bypass","-File","$dir\vm4.ps1"; L "open"; $body='{"ok":true}' }
         "/api/reconnect" { $v=$q["vm"]; if($v -match "^WVM[1-4]$"){ Start-Process powershell.exe -WindowStyle Hidden -ArgumentList "-NoProfile","-ExecutionPolicy","Bypass","-File","$dir\vm4.ps1","-Only",$v; L "reconnect $v"; $body='{"ok":true}' } else { $code="400 Bad Request"; $body='{"ok":false}' } }
+        "/api/takeover" { $v=$q["vm"]; if($v -match "^WVM[1-4]$"){ New-Item "$dir\takeover-$v" -ItemType File -Force | Out-Null; L "takeover $v"; $body='{"ok":true}' } else { $code="400 Bad Request"; $body='{"ok":false}' } }
+        "/api/handback" { $v=$q["vm"]; if($v -match "^WVM[1-4]$"){ Remove-Item "$dir\takeover-$v" -Force -EA SilentlyContinue; Start-Process powershell.exe -WindowStyle Hidden -ArgumentList "-NoProfile","-ExecutionPolicy","Bypass","-File","$dir\vm4.ps1","-Only",$v; L "handback $v"; $body='{"ok":true}' } else { $code="400 Bad Request"; $body='{"ok":false}' } }
         "/api/pause"   { New-Item "$dir\paused" -ItemType File -Force | Out-Null; L "pause"; $body='{"ok":true}' }
         "/api/resume"  { Remove-Item "$dir\paused" -Force -EA SilentlyContinue; L "resume"; $body='{"ok":true}' }
         default        { $code="404 Not Found"; $type="text/plain"; $body="?" }
