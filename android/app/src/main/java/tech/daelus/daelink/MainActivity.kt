@@ -109,7 +109,7 @@ class MainActivity : AppCompatActivity() {
     private fun openMachine(m: Vm) {
         val pw = Vault.get(this, "pc-" + m.name)
         if (pw == null) { askPassword(m, "pc-" + m.name) { openMachine(m) }; return }
-        Remote.open(this, m.ip, m.user, pw, m.port)
+        Remote.open(this, m.ip, m.user, pw, m.port, m.gfx)
     }
 
     private fun handBack(link: String, vm: Vm) {

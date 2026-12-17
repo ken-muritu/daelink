@@ -6,7 +6,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /** One VM as the host laptop reports it. */
-data class Vm(val name: String, val up: Boolean, val phone: Boolean, val ip: String, val user: String, val port: Int = 3389)
+data class Vm(val name: String, val up: Boolean, val phone: Boolean, val ip: String, val user: String, val port: Int = 3389, val gfx: String = "")
 
 /** The VMs and the other computers the host reports. */
 data class Fleet(val vms: List<Vm>, val machines: List<Vm>)
@@ -52,7 +52,7 @@ object Vms {
             val a = root.optJSONArray(key) ?: return emptyList()
             return (0 until a.length()).map {
                 val o = a.getJSONObject(it)
-                Vm(o.getString("name"), o.optBoolean("up"), o.optBoolean("phone"), o.optString("ip"), o.optString("user"), o.optInt("port", 3389))
+                Vm(o.getString("name"), o.optBoolean("up"), o.optBoolean("phone"), o.optString("ip"), o.optString("user"), o.optInt("port", 3389), o.optString("gfx"))
             }
         }
         return Fleet(list("vms").filter { nameRe.matches(it.name) },
