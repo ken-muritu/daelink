@@ -12,3 +12,4 @@ SIGNPATH-APPLICATION.md
 linux/dist/
 __pycache__/
 *.pyc
+third_party/
