@@ -21,6 +21,7 @@
         android:label="Daelink"
         android:icon="@mipmap/ic_launcher"
         android:allowBackup="false"
+        android:usesCleartextTraffic="true"
         android:theme="@style/Theme.Daelink"
         tools:replace="android:theme">
         <!-- Only Daelink starts a session; nothing outside the app may. -->
