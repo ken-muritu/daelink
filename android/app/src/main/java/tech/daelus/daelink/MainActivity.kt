@@ -60,7 +60,7 @@ class MainActivity : AppCompatActivity() {
             box.addView(Button(this).apply { text = "Try again"; isAllCaps = false; setOnClickListener { render() } })
             return
         }
-        if (offline) box.addView(text("The VM host laptop is not answering, so these are the last known computers. Opening them still works.", 13f, brass).apply { setPadding(0, dp(8), 0, dp(4)) })
+        if (offline) box.addView(text((if (Tailscale.isOn(this)) "The VM host laptop is not answering" else "Tailscale is off") + ", so these are the last known computers.", 13f, brass).apply { setPadding(0, dp(8), 0, dp(4)) })
         fleet.vms.forEach { vm ->
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(10), 0, dp(10)) }
             val t = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -77,7 +77,13 @@ class MainActivity : AppCompatActivity() {
                 val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(10), 0, dp(10)) }
                 val t = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
                 t.addView(text(m.name, 17f, ivory, true))
-                t.addView(text("see and control its screen", 13f, muted))
+                val state = text("checking...", 13f, muted)
+                t.addView(state)
+                if (!Tailscale.isOn(this)) state.text = "needs Tailscale"
+                else Thread {
+                    val up = Tailscale.answers(m.ip, m.port)
+                    runOnUiThread { state.text = if (up) "ready" else "not answering"; if (!up) state.setTextColor(brass) }
+                }.start()
                 row.addView(t, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
                 row.addView(Button(this).apply { text = "Control"; isAllCaps = false; setOnClickListener { openMachine(m) } })
                 box.addView(row)
@@ -98,27 +104,48 @@ class MainActivity : AppCompatActivity() {
         val pw = Vault.get(this, vm.name)
         if (pw == null) { askPassword(vm, vm.name) { control(link, vm, offline) }; return }
         Toast.makeText(this, "Opening ${vm.name}...", Toast.LENGTH_SHORT).show()
-        Thread {
-            val ok = offline || runCatching { if (!vm.phone) Vms.takeover(link, vm.name) }.isSuccess
-            runOnUiThread {
-                if (ok) Remote.open(this, vm.ip, vm.user, pw)
-                else Toast.makeText(this, "Could not reach the VM host.", Toast.LENGTH_LONG).show()
-            }
-        }.start()
+        // The VM itself does not need Tailscale, but telling the host laptop to let go of it does.
+        val open = {
+            Thread {
+                val took = vm.phone || runCatching { Vms.takeover(link, vm.name) }.isSuccess
+                runOnUiThread {
+                    if (took || offline) Remote.open(this, vm.ip, vm.user, pw)
+                    else Toast.makeText(this, "Could not reach the VM host.", Toast.LENGTH_LONG).show()
+                }
+            }.start()
+        }
+        Tailscale.ensure(this, otherwise = { open() }) { open() }
     }
 
     /** A laptop you sit at: no takeover step, just open its screen. */
     private fun openMachine(m: Vm) {
         val pw = Vault.get(this, "pc-" + m.name)
         if (pw == null) { askPassword(m, "pc-" + m.name) { openMachine(m) }; return }
-        Remote.open(this, m.ip, m.user, pw, m.port, m.gfx)
+        Tailscale.ensure(this) {
+            Toast.makeText(this, "Opening ${m.name}...", Toast.LENGTH_SHORT).show()
+            Thread {
+                val up = Tailscale.answers(m.ip, m.port)
+                runOnUiThread {
+                    if (up) Remote.open(this, m.ip, m.user, pw, m.port, m.gfx)
+                    else if (!isFinishing) AlertDialog.Builder(this).setTitle("${m.name} is not answering")
+                        .setMessage("Tailscale is on, but nothing answers at ${m.ip} port ${m.port}. Check that ${m.name} is awake, online, signed in to Tailscale and has Remote Desktop on.")
+                        .setPositiveButton("Try again") { _, _ -> openMachine(m) }
+                        .setNegativeButton("Close", null).show()
+                }
+            }.start()
+        }
     }
 
     private fun handBack(link: String, vm: Vm) {
-        Thread {
-            runCatching { Vms.handback(link, vm.name) }
-            runOnUiThread { render() }
-        }.start()
+        Tailscale.ensure(this) {
+            Thread {
+                val done = runCatching { Vms.handback(link, vm.name) }.isSuccess
+                runOnUiThread {
+                    if (!done) Toast.makeText(this, "Could not reach the VM host.", Toast.LENGTH_LONG).show()
+                    render()
+                }
+            }.start()
+        }
     }
 
     private fun askPassword(vm: Vm, key: String, then: () -> Unit) {
@@ -149,6 +176,10 @@ class MainActivity : AppCompatActivity() {
         })
         col.addView(text("AZURE VMS", 12f, muted, true).apply { typeface = Typeface.MONOSPACE; setPadding(0, dp(28), 0, 0) })
         val vmLink = Vms.get(this)
+        if (vmLink != null && !Tailscale.isOn(this)) {
+            col.addView(text("Tailscale is off, so your computers cannot be reached.", 15f, brass).apply { setPadding(0, 0, 0, dp(8)) })
+            col.addView(Button(this).apply { text = "Turn on Tailscale"; isAllCaps = false; setOnClickListener { Tailscale.ensure(this@MainActivity) { render() } } })
+        }
         if (vmLink == null) {
             col.addView(text("See and control your four VMs from here, over Tailscale.", 15f, muted)
                 .apply { setPadding(0, dp(12), 0, dp(8)) })

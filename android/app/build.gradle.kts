@@ -9,8 +9,8 @@ android {
         applicationId = "tech.daelus.daelink"
         minSdk = 29
         targetSdk = 35
-        versionCode = 13
-        versionName = "0.13.0"
+        versionCode = 15
+        versionName = "0.15.0"
     }
     signingConfigs {
         create("release") {
