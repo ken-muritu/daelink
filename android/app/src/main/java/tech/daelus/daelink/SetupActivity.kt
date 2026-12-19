@@ -88,10 +88,18 @@ class SetupActivity : AppCompatActivity() {
             if (Wireless.keepOn(this)) col.addView(button("Stop keeping it on") { Wireless.setKeepOn(this, false); render() })
         }
 
-        val tailscale = packageManager.getLaunchIntentForPackage("com.tailscale.ipn")
-        col.step(tailscale != null, "Tailscale (optional, for other networks)",
+        val installed = Tailscale.installed(this)
+        col.step(installed, "Tailscale (needed for your computers and other networks)",
             "Install it here and on the laptop, signed in to the same account.", "Get Tailscale") {
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=com.tailscale.ipn")))
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=${Tailscale.PKG}")))
+        }
+        if (installed) {
+            col.step(Tailscale.isOn(this), "Tailscale switched on",
+                "Sign in if asked and switch it on.", "Turn on Tailscale") { Tailscale.ensure(this) { render() } }
+            col.step(Tailscale.batteryExempt(this), "Let Tailscale run in the background",
+                "Open Battery and allow it to run without restrictions, so the phone does not stop it.", "Open Tailscale's settings") {
+                startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${Tailscale.PKG}")))
+            }
         }
         setContentView(ScrollView(this).apply { addView(col) })
     }
