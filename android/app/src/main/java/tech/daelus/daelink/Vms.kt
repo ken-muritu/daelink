@@ -6,7 +6,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /** One VM as the host laptop reports it. */
-data class Vm(val name: String, val up: Boolean, val phone: Boolean, val ip: String, val user: String, val port: Int = 3389, val gfx: String = "")
+data class Vm(val name: String, val up: Boolean, val phone: Boolean, val ip: String, val user: String, val port: Int = 3389, val gfx: String = "", val share: Int = 0, val key: String = "")
 
 /** The VMs and the other computers the host reports. */
 data class Fleet(val vms: List<Vm>, val machines: List<Vm>)
@@ -52,7 +52,7 @@ object Vms {
             val a = root.optJSONArray(key) ?: return emptyList()
             return (0 until a.length()).map {
                 val o = a.getJSONObject(it)
-                Vm(o.getString("name"), o.optBoolean("up"), o.optBoolean("phone"), o.optString("ip"), o.optString("user"), o.optInt("port", 3389), o.optString("gfx"))
+                Vm(o.getString("name"), o.optBoolean("up"), o.optBoolean("phone"), o.optString("ip"), o.optString("user"), o.optInt("port", 3389), o.optString("gfx"), o.optInt("share"), o.optString("key"))
             }
         }
         return Fleet(list("vms").filter { nameRe.matches(it.name) },
@@ -61,7 +61,7 @@ object Vms {
 
     /** The last list the host gave, so computers and VMs can still be opened when the host laptop is off. */
     fun remember(c: Context, f: Fleet) {
-        fun arr(l: List<Vm>) = org.json.JSONArray().apply { l.forEach { v -> put(JSONObject().put("name", v.name).put("ip", v.ip).put("user", v.user).put("port", v.port).put("gfx", v.gfx)) } }
+        fun arr(l: List<Vm>) = org.json.JSONArray().apply { l.forEach { v -> put(JSONObject().put("name", v.name).put("ip", v.ip).put("user", v.user).put("port", v.port).put("gfx", v.gfx).put("share", v.share).put("key", v.key)) } }
         c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString("fleet", JSONObject().put("vms", arr(f.vms)).put("machines", arr(f.machines)).toString()).apply()
     }
@@ -71,7 +71,7 @@ object Vms {
         return try {
             val root = JSONObject(raw)
             fun list(k: String): List<Vm> { val a = root.getJSONArray(k); return (0 until a.length()).map { i -> val o = a.getJSONObject(i)
-                Vm(o.getString("name"), false, false, o.getString("ip"), o.getString("user"), o.optInt("port", 3389), o.optString("gfx")) } }
+                Vm(o.getString("name"), false, false, o.getString("ip"), o.getString("user"), o.optInt("port", 3389), o.optString("gfx"), o.optInt("share"), o.optString("key")) } }
             Fleet(list("vms"), list("machines"))
         } catch (e: Exception) { null }
     }

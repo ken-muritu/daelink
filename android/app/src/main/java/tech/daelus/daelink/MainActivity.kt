@@ -85,6 +85,15 @@ class MainActivity : AppCompatActivity() {
                     runOnUiThread { state.text = if (up) "ready" else "not answering"; if (!up) state.setTextColor(brass) }
                 }.start()
                 row.addView(t, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                if (m.share in 1..65535 && m.key.isNotEmpty()) row.addView(Button(this).apply {
+                    text = "Share screen"; isAllCaps = false
+                    setOnClickListener {
+                        Tailscale.ensure(this@MainActivity) {
+                            startActivity(Intent(this@MainActivity, ShareActivity::class.java)
+                                .putExtra("host", m.ip).putExtra("port", m.share).putExtra("key", m.key).putExtra("name", m.name))
+                        }
+                    }
+                })
                 row.addView(Button(this).apply { text = "Control"; isAllCaps = false; setOnClickListener { openMachine(m) } })
                 box.addView(row)
             }

@@ -14,6 +14,15 @@ namespace Daelink
         [STAThread]
         static void Main(string[] argv)
         {
+            if (argv.Contains("--share"))
+            {
+                Application.EnableVisualStyles();
+                using (var s = typeof(Program).Assembly.GetManifestResourceStream("daelink.ico"))
+                    AppIcon = new Icon(s);
+                ShareScreen.Run();
+                return;
+            }
+
             // One Daelink at a time; a second launch brings the first one forward and connects.
             using (var mutex = new Mutex(true, @"Local\Daelink", out bool first))
             using (var show = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\Daelink.Show"))

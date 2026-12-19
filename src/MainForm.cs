@@ -120,7 +120,13 @@ namespace Daelink
                 moreBtn.Text = "Phone tools and settings  " + (tools.Visible ? "\u25BE" : "\u25B8");
                 Fit();
             };
-            body.Controls.AddRange(new Control[] { card, laptopsBox, status, updateButton, moreBtn, tools });
+            var shareBtn = new Button { Text = "Share this screen with the phone", Size = new Size(324, 34), Margin = new Padding(18, 8, 18, 0) };
+            shareBtn.Click += (s, e) =>
+            {
+                System.Diagnostics.Process.Start(Application.ExecutablePath, "--share");
+                SetStatus("Sharing this screen. Stop it from the second Daelink icon by the clock.");
+            };
+            body.Controls.AddRange(new Control[] { card, shareBtn, laptopsBox, status, updateButton, moreBtn, tools });
 
             trayPc = new ToolStripMenuItem("This PC", null, (s, e) => rbPc.Checked = true);
             trayPhone = new ToolStripMenuItem("The phone", null, (s, e) => rbPhone.Checked = true);
