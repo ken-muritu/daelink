@@ -145,8 +145,8 @@ namespace Daelink
         {
             var held = new System.Collections.Generic.HashSet<int>();
             var buttons = new System.Collections.Generic.HashSet<int>();
-            using (client)
             var ack = new SemaphoreSlim(InFlight);   // not disposed: the sender thread may still be waiting on it
+            using (client)
             {
                 try
                 {
