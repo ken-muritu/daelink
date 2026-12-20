@@ -24,7 +24,7 @@ namespace Daelink
     /// Unlike Remote Desktop it takes nothing over, so this computer's own keyboard and mouse keep working.
     /// Listens only on the Tailscale address, and every connection must give the key in share.key.
     /// Frames: width, height, tile count, then per tile x, y, length and a JPEG (big-endian int32). Only what
-    /// changed is sent; count 0 means the screen cannot be read. The viewer answers "A" after each frame and
+    /// changed is sent, and one tile every few seconds when nothing does; count 0 means the screen cannot be read. The viewer answers "A" after each frame and
     /// sends input as short text lines.
     /// </summary>
     static class ShareScreen
@@ -33,10 +33,10 @@ namespace Daelink
         const int Tile = 128;
         const int InFlight = 3;
         const string ConsoleTask = "DaelinkToConsole";
+        const string FullText = "Full control: lock screen and admin prompts too (asks once)";
         static NotifyIcon tray;
         static volatile TcpListener listening;
         static bool system;   // running under ControlService: the lock screen and admin prompts work too
-        static readonly Dictionary<string, TcpClient> viewers = new Dictionary<string, TcpClient>();   // by address
 
         public static string KeyPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Daelink", "share.key");
 
@@ -61,7 +61,7 @@ namespace Daelink
                 var menu = new ContextMenuStrip();
                 if (SystemInformation.TerminalServerSession)
                     menu.Items.Add("Move this session to the computer's own screen (ends Remote Desktop)", null, (s, e) => ToConsole());
-                var fullItem = new ToolStripMenuItem("Full control: lock screen and admin prompts too (asks once)");
+                var fullItem = new ToolStripMenuItem(FullText);
                 fullItem.Click += (s, e) =>
                 {
                     fullItem.Enabled = false;
@@ -71,7 +71,14 @@ namespace Daelink
                     }) { IsBackground = true }.Start();
                 };
                 menu.Items.Add(fullItem);
-                menu.Opening += (s, e) => { var on = ControlService.Running(); fullItem.Checked = on; fullItem.Enabled = !on; };
+                menu.Opening += (s, e) =>
+                {
+                    var on = ControlService.Running();
+                    var old = on && ControlService.Outdated();
+                    fullItem.Checked = on && !old;
+                    fullItem.Enabled = !on || old;
+                    fullItem.Text = old ? "Update full control (asks once)" : FullText;
+                };
                 menu.Items.Add("Let the phone switch from Remote Desktop by itself (asks once)", null, (s, e) => AllowAutoConsole());
                 menu.Items.Add("Stop sharing", null, (s, e) =>
                 {
@@ -82,6 +89,8 @@ namespace Daelink
                 });
                 tray = new NotifyIcon { Icon = Program.AppIcon, Text = "Daelink is sharing this screen", ContextMenuStrip = menu, Visible = true };
                 new Thread(() => Listen(key)) { IsBackground = true }.Start();
+                if (ControlService.Running() && ControlService.Outdated())
+                    tray.ShowBalloonTip(15000, "Daelink was updated", "Right-click this icon and choose Update full control to finish.", ToolTipIcon.Info);
                 Application.Run();
                 tray.Visible = false;
                 GC.KeepAlive(one);
@@ -223,7 +232,6 @@ namespace Daelink
         {
             var held = new System.Collections.Generic.HashSet<int>();
             var buttons = new System.Collections.Generic.HashSet<int>();
-            string from = null;
             var ack = new SemaphoreSlim(InFlight);   // not disposed: the sender thread may still be waiting on it
             using (client)
             {
@@ -238,11 +246,6 @@ namespace Daelink
                     if (!system) MoveToConsoleIfRemote();
                     s.ReadTimeout = Timeout.Infinite;
                     s.WriteTimeout = 15000;
-                    // A device that reconnects replaces its own old connection; other devices keep watching.
-                    from = ((IPEndPoint)client.Client.RemoteEndPoint).Address.ToString();
-                    TcpClient old;
-                    lock (viewers) { viewers.TryGetValue(from, out old); viewers[from] = client; }
-                    try { old?.Close(); } catch (ObjectDisposedException) { }
                     var frames = new Thread(() => SendFrames(client, s, ack)) { IsBackground = true };
                     frames.Start();
                     string line;
@@ -275,94 +278,83 @@ namespace Daelink
                     FollowDesktop();
                     foreach (var k in held) Keyboard(k, 0, true);
                     foreach (var btn in buttons) Mouse(btn == 2 ? 0x10u : 0x4u, 0, 0, 0);
-                    lock (viewers) if (from != null && viewers.TryGetValue(from, out var mine) && mine == client) viewers.Remove(from);
                     client.Close();
                     if (ack.CurrentCount < InFlight) ack.Release();
                 }
             }
         }
 
+        static readonly TimeSpan Heartbeat = TimeSpan.FromSeconds(5);
+
         static void SendFrames(TcpClient client, Stream s, SemaphoreSlim ack)
         {
             var jpeg = ImageCodecInfo.GetImageEncoders().First(c => c.FormatID == ImageFormat.Jpeg.Guid);
-            Bitmap now = null, before = null;
-            var full = true;     // send everything: first frame, new size, or after the screen was unreadable
-            var blind = false;
-            SetThreadExecutionState(0x80000003);   // keep the screen on while someone is watching
+            var before = IntPtr.Zero;   // what this viewer has been sent
+            var size = Size.Empty;
+            long seen = -1;
+            var quiet = Stopwatch.StartNew();
+            ScreenGrabber.Enter(FollowDesktop);
             try
             {
                 while (client.Connected)
                 {
                     if (!ack.Wait(500)) continue;
-                    while (true)
+                    MemoryStream frame = null;
+                    while (frame == null)
                     {
                         if (!client.Connected) return;
-                        FollowDesktop();
-                        var area = new Rectangle(0, 0, GetSystemMetrics(0), GetSystemMetrics(1));   // the primary screen
-                        if (area.Width < 1 || area.Height < 1) { Thread.Sleep(500); continue; }
-                        if (now == null || now.Size != area.Size)
+                        lock (ScreenGrabber.Gate)
                         {
-                            now?.Dispose(); before?.Dispose();
-                            now = new Bitmap(area.Width, area.Height, PixelFormat.Format32bppRgb);
-                            before = new Bitmap(area.Width, area.Height, PixelFormat.Format32bppRgb);
-                            full = true;
+                            if (ScreenGrabber.Version == seen) Monitor.Wait(ScreenGrabber.Gate, 500);
+                            // Something is sent every few seconds even when nothing changes, so a viewer can tell a still
+                            // screen from a dead connection.
+                            var beat = quiet.Elapsed > Heartbeat;
+                            if (ScreenGrabber.Version == seen && !beat) continue;
+                            if (ScreenGrabber.Now == ScreenGrabber.State.Starting) continue;
+                            seen = ScreenGrabber.Version;
+                            if (ScreenGrabber.Now == ScreenGrabber.State.Unreadable)
+                            {
+                                size = Size.Empty;   // send everything once it can be read again
+                                frame = Frame(new Size(1, 1), new List<Rectangle>(), null);
+                                continue;
+                            }
+                            var now = ScreenGrabber.Picture;
+                            var full = size != ScreenGrabber.Size;
+                            if (full)
+                            {
+                                size = ScreenGrabber.Size;
+                                if (before != IntPtr.Zero) Marshal.FreeHGlobal(before);
+                                before = Marshal.AllocHGlobal((IntPtr)((long)size.Width * size.Height * 4));
+                            }
+                            var old = new BitmapData { Scan0 = before, Width = size.Width, Height = size.Height, Stride = size.Width * 4 };
+                            var changed = Changed(now, old, size, full);
+                            if (changed.Count == 0)
+                            {
+                                if (!beat) continue;
+                                changed.Add(new Rectangle(0, 0, Math.Min(Tile, size.Width), Math.Min(Tile, size.Height)));
+                            }
+                            var jpegs = new byte[changed.Count][];
+                            Parallel.For(0, changed.Count, i =>
+                            {
+                                var r = changed[i];
+                                jpegs[i] = Encode(now, r, jpeg);
+                                for (var y = r.Y; y < r.Bottom; y++)
+                                    memcpy(old.Scan0 + y * old.Stride + r.X * 4, now.Scan0 + y * now.Stride + r.X * 4, (IntPtr)(r.Width * 4));
+                            });
+                            frame = Frame(size, changed, jpegs);
                         }
-                        if (!Capture(now, area))
-                        {
-                            full = true;
-                            if (!blind) { blind = true; Send(s, area.Size, new List<Rectangle>(), null); break; }
-                            Thread.Sleep(500);
-                            continue;
-                        }
-                        blind = false;
-                        List<Rectangle> changed;
-                        byte[][] jpegs;
-                        var all = new Rectangle(Point.Empty, area.Size);
-                        var a = now.LockBits(all, ImageLockMode.ReadOnly, PixelFormat.Format32bppRgb);
-                        var b = before.LockBits(all, ImageLockMode.ReadOnly, PixelFormat.Format32bppRgb);
-                        try
-                        {
-                            changed = Changed(a, b, area.Size, full);
-                            jpegs = new byte[changed.Count][];
-                            Parallel.For(0, changed.Count, i => jpegs[i] = Encode(a, changed[i], jpeg));
-                        }
-                        finally { now.UnlockBits(a); before.UnlockBits(b); }
-                        var t = now; now = before; before = t;
-                        full = false;
-                        if (changed.Count > 0) { Send(s, area.Size, changed, jpegs); break; }
-                        Thread.Sleep(10);
                     }
+                    s.Write(frame.GetBuffer(), 0, (int)frame.Length);
+                    quiet.Restart();
                 }
             }
             catch (IOException) { }
             catch (ObjectDisposedException) { }
             finally
             {
-                SetThreadExecutionState(0x80000000);
-                now?.Dispose(); before?.Dispose();
+                ScreenGrabber.Leave();
+                if (before != IntPtr.Zero) Marshal.FreeHGlobal(before);
             }
-        }
-
-        /// <summary>The primary screen with the pointer drawn in; false when Windows will not let it be read (locked).</summary>
-        static bool Capture(Bitmap into, Rectangle area)
-        {
-            try
-            {
-                using (var g = Graphics.FromImage(into))
-                {
-                    g.CopyFromScreen(area.Location, Point.Empty, area.Size);
-                    var ci = new CursorInfo { size = Marshal.SizeOf(typeof(CursorInfo)) };
-                    if (GetCursorInfo(ref ci) && ci.flags == 1)
-                    {
-                        var hdc = g.GetHdc();
-                        DrawIcon(hdc, ci.x - area.X - 2, ci.y - area.Y - 2, ci.cursor);
-                        g.ReleaseHdc(hdc);
-                    }
-                }
-                return true;
-            }
-            catch (System.ComponentModel.Win32Exception) { return false; }
-            catch (ExternalException) { return false; }
         }
 
         /// <summary>The changed tiles, neighbours joined into rectangles no taller than two tiles.</summary>
@@ -404,7 +396,7 @@ namespace Daelink
             }
         }
 
-        static void Send(Stream s, Size size, List<Rectangle> tiles, byte[][] jpegs)
+        static MemoryStream Frame(Size size, List<Rectangle> tiles, byte[][] jpegs)
         {
             var m = new MemoryStream();
             void Int(int v) { var b = BitConverter.GetBytes(IPAddress.HostToNetworkOrder(v)); m.Write(b, 0, 4); }
@@ -414,7 +406,7 @@ namespace Daelink
                 Int(tiles[i].X); Int(tiles[i].Y); Int(jpegs[i].Length);
                 m.Write(jpegs[i], 0, jpegs[i].Length);
             }
-            s.Write(m.GetBuffer(), 0, (int)m.Length);
+            return m;
         }
 
         static void Mouse(uint flags, int x, int y, int data)
@@ -435,19 +427,15 @@ namespace Daelink
         [StructLayout(LayoutKind.Sequential)] struct KeyInput { public ushort vk, scan; public uint flags, time; public IntPtr extra; }
         [StructLayout(LayoutKind.Explicit)] struct InputUnion { [FieldOffset(0)] public MouseInput mouse; [FieldOffset(0)] public KeyInput key; }
         [StructLayout(LayoutKind.Sequential)] struct Input { public uint type; public InputUnion u; }
-        [StructLayout(LayoutKind.Sequential)] struct CursorInfo { public int size, flags; public IntPtr cursor; public int x, y; }
 
-        [DllImport("user32.dll")] static extern int GetSystemMetrics(int index);
         [DllImport("user32.dll", SetLastError = true)] static extern IntPtr OpenInputDesktop(uint flags, bool inherit, uint access);
         [DllImport("user32.dll", SetLastError = true)] static extern bool SetThreadDesktop(IntPtr desktop);
         [DllImport("user32.dll")] static extern bool CloseDesktop(IntPtr desktop);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool GetUserObjectInformation(IntPtr handle, int what, StringBuilder text, int bytes, out int needed);
         [DllImport("user32.dll")] static extern uint SendInput(uint n, Input[] inputs, int size);
-        [DllImport("user32.dll")] static extern bool GetCursorInfo(ref CursorInfo info);
-        [DllImport("user32.dll")] static extern bool DrawIcon(IntPtr hdc, int x, int y, IntPtr icon);
         [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
         [DllImport("kernel32.dll")] static extern int WTSGetActiveConsoleSessionId();
-        [DllImport("kernel32.dll")] static extern uint SetThreadExecutionState(uint flags);
         [DllImport("msvcrt.dll", CallingConvention = CallingConvention.Cdecl)] static extern int memcmp(IntPtr a, IntPtr b, IntPtr count);
+        [DllImport("msvcrt.dll", CallingConvention = CallingConvention.Cdecl)] static extern IntPtr memcpy(IntPtr to, IntPtr from, IntPtr count);
     }
 }

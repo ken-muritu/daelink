@@ -35,6 +35,7 @@ import kotlin.math.hypot
 class ShareActivity : Activity() {
     private val net = Executors.newSingleThreadExecutor()
     @Volatile private var socket: Socket? = null
+    @Volatile private var session: Any? = null   // set while on screen; a new one ends the old connection loop
     private lateinit var screen: ScreenView
     private lateinit var status: TextView
     private var ctrl = false
@@ -84,37 +85,50 @@ class ShareActivity : Activity() {
         val port = intent.getIntExtra("port", 0)
         val key = intent.getStringExtra("key") ?: return finish()
         val name = intent.getStringExtra("name") ?: host
+        val mine = Any()
+        session = mine
         Thread {
-            val s = Socket()
-            try {
-                s.connect(InetSocketAddress(host, port), 6000)
-                s.tcpNoDelay = true
-                s.getOutputStream().write("DL2 $key\n".toByteArray())
-                socket = s
-                val input = DataInputStream(s.getInputStream().buffered())
-                while (true) {
-                    val w = input.readInt(); val h = input.readInt(); val count = input.readInt()
-                    require(w in 1..10_000 && h in 1..10_000 && count in 0..4096)
-                    val tiles = List(count) {
-                        val x = input.readInt(); val y = input.readInt(); val n = input.readInt()
-                        require(n in 1..8_000_000)
-                        val data = ByteArray(n); input.readFully(data)
-                        Triple(x, y, BitmapFactory.decodeByteArray(data, 0, n) ?: error("bad tile"))
+            while (session === mine) {
+                var frames = 0
+                val s = Socket()
+                try {
+                    s.connect(InetSocketAddress(host, port), 6000)
+                    s.tcpNoDelay = true
+                    s.soTimeout = 15000   // a still screen sends something every 5 seconds: silence means it is gone
+                    s.getOutputStream().write("DL2 $key\n".toByteArray())
+                    if (session !== mine) return@Thread
+                    socket = s
+                    val input = DataInputStream(s.getInputStream().buffered(1 shl 16))
+                    while (session === mine) {
+                        val w = input.readInt(); val h = input.readInt(); val count = input.readInt()
+                        require(w in 1..10_000 && h in 1..10_000 && count in 0..20_000)
+                        val tiles = List(count) {
+                            val x = input.readInt(); val y = input.readInt(); val n = input.readInt()
+                            require(n in 1..8_000_000)
+                            val data = ByteArray(n); input.readFully(data)
+                            Triple(x, y, BitmapFactory.decodeByteArray(data, 0, n) ?: error("bad tile"))
+                        }
+                        frames++
+                        runOnUiThread {
+                            if (count > 0) { screen.paint(w, h, tiles); if (!ctrl) status.text = "" }
+                            else status.text = "$name is locked or its screen is elsewhere. Use Remote Desktop to get in."
+                            send("A")
+                        }
                     }
+                } catch (e: Exception) {
                     runOnUiThread {
-                        if (count > 0) { screen.paint(w, h, tiles); if (!ctrl) status.text = "" }
-                        else status.text = "$name is locked or its screen is elsewhere. Use Control to get in."
-                        send("A")
+                        if (session === mine) status.text = if (frames > 0) "The connection to $name dropped. Trying again..."
+                            else "$name is not answering. Is screen sharing on there? Trying again..."
                     }
-                }
-            } catch (e: Exception) {
-                runOnUiThread { if (!isFinishing) status.text = "Not connected to $name. Is screen sharing on there? Go back and try again." }
-            } finally { runCatching { s.close() } }
+                } finally { runCatching { s.close() } }
+                if (session === mine) Thread.sleep(2000)
+            }
         }.start()
     }
 
     override fun onStop() {
         super.onStop()
+        session = null
         runCatching { socket?.close() }
         socket = null
     }

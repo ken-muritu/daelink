@@ -38,6 +38,13 @@ namespace Daelink
             catch (InvalidOperationException) { return false; }   // not installed
         }
 
+        /// <summary>The service keeps its own copy of Daelink, which an app update cannot change without asking.</summary>
+        public static bool Outdated()
+        {
+            try { return Updater.Newer(Updater.Current, Version.Parse(FileVersionInfo.GetVersionInfo(Exe).FileVersion).ToString(3)); }
+            catch (Exception ex) when (ex is IOException || ex is ArgumentException || ex is FormatException) { return false; }
+        }
+
         public static string Key()
         {
             var key = File.ReadAllText(KeyFile).Trim();

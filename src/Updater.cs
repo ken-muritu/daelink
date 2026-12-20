@@ -114,6 +114,11 @@ namespace Daelink
 param([int]$old, [string]$new, [string]$app, [string]$work)
 Wait-Process -Id $old -Timeout 60 -ErrorAction SilentlyContinue
 Get-Process adb, scrcpy -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($app) } | Stop-Process -Force
+# Screen sharing and open screens run from the same file, which cannot be replaced while they do.
+$exe = Join-Path $app 'Daelink.exe'
+$others = @(Get-CimInstance Win32_Process -Filter ""Name='Daelink.exe'"" | Where-Object { $_.ExecutablePath -eq $exe })
+$shared = [bool]($others | Where-Object { $_.CommandLine -match '--share\s*$' })
+$others | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
 Start-Sleep -Seconds 1
 $backup = Join-Path $work 'previous'
 Copy-Item -LiteralPath $app -Destination $backup -Recurse -Force
@@ -124,7 +129,8 @@ try {
     Add-Type -AssemblyName System.Windows.Forms
     [System.Windows.Forms.MessageBox]::Show(""The update could not be installed, so the old version was kept.`n$_"", 'Daelink') | Out-Null
 }
-Start-Process -FilePath (Join-Path $app 'Daelink.exe')
+if ($shared) { Start-Process -FilePath $exe -ArgumentList '--share' }
+Start-Process -FilePath $exe
 ";
 
         /// <summary>Downloads and unpacks the new version and hands over to a script. The caller must quit straight after.</summary>

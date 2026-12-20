@@ -100,7 +100,7 @@ class Client:
                 with socket.create_connection((self.host, self.port), 6) as sock:
                     sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
                     sock.sendall(("DL2 %s\n" % key).encode("ascii"))
-                    sock.settimeout(None)
+                    sock.settimeout(15)  # a still screen sends something every 5 seconds: silence means it is gone
                     self.sock = sock
                     with sock.makefile("rb", 1 << 16) as f:
                         while not self.closing.is_set():

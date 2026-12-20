@@ -91,6 +91,7 @@ namespace Daelink
                         c.EndConnect(wait);
                         var s = c.GetStream();
                         s.WriteTimeout = 10000;
+                        s.ReadTimeout = 15000;   // a still screen sends something every 5 seconds: silence means it is gone
                         var hello = Encoding.ASCII.GetBytes("DL2 " + key + "\n");
                         s.Write(hello, 0, hello.Length);
                         link = c;
