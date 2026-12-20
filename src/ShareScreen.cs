@@ -10,6 +10,7 @@ using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
+using System.Security.Principal;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -33,9 +34,11 @@ namespace Daelink
         const int InFlight = 3;
         const string ConsoleTask = "DaelinkToConsole";
         static NotifyIcon tray;
+        static volatile TcpListener listening;
+        static bool system;   // running under ControlService: the lock screen and admin prompts work too
         static readonly Dictionary<string, TcpClient> viewers = new Dictionary<string, TcpClient>();   // by address
 
-        static string KeyPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Daelink", "share.key");
+        public static string KeyPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Daelink", "share.key");
 
         static string Key()
         {
@@ -58,9 +61,21 @@ namespace Daelink
                 var menu = new ContextMenuStrip();
                 if (SystemInformation.TerminalServerSession)
                     menu.Items.Add("Move this session to the computer's own screen (ends Remote Desktop)", null, (s, e) => ToConsole());
+                var fullItem = new ToolStripMenuItem("Full control: lock screen and admin prompts too (asks once)");
+                fullItem.Click += (s, e) =>
+                {
+                    fullItem.Enabled = false;
+                    new Thread(() =>
+                    {
+                        if (ControlService.Ask(true)) { try { listening?.Stop(); } catch (SocketException) { } }   // the service takes over the port
+                    }) { IsBackground = true }.Start();
+                };
+                menu.Items.Add(fullItem);
+                menu.Opening += (s, e) => { var on = ControlService.Running(); fullItem.Checked = on; fullItem.Enabled = !on; };
                 menu.Items.Add("Let the phone switch from Remote Desktop by itself (asks once)", null, (s, e) => AllowAutoConsole());
                 menu.Items.Add("Stop sharing", null, (s, e) =>
                 {
+                    if (ControlService.Running() && !ControlService.Ask(false)) return;   // still shared, so keep saying so
                     using (var run = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", true))
                         run?.DeleteValue("DaelinkShare", false);
                     Application.Exit();
@@ -71,6 +86,41 @@ namespace Daelink
                 tray.Visible = false;
                 GC.KeepAlive(one);
             }
+        }
+
+        /// <summary>The sharing process ControlService starts. It has no icon; the user's own "--share" shows one.</summary>
+        public static void RunAsSystem(string servicePid)
+        {
+            using (var me = WindowsIdentity.GetCurrent()) if (!me.IsSystem) return;
+            Process service;
+            try { service = Process.GetProcessById(int.Parse(servicePid)); }
+            catch (Exception ex) when (ex is ArgumentException || ex is FormatException) { return; }
+            system = true;
+            SetProcessDPIAware();
+            var key = ControlService.Key();
+            new Thread(() => Listen(key)) { IsBackground = true }.Start();
+            service.WaitForExit();   // never outlive the service
+        }
+
+        [ThreadStatic] static IntPtr desktop;
+        [ThreadStatic] static string desktopName;
+
+        /// <summary>Moves this thread to the desktop now on the screen (the normal one, or Windows' own for the lock
+        /// screen and admin prompts). Only SYSTEM may do this.</summary>
+        static void FollowDesktop()
+        {
+            if (!system) return;
+            var now = OpenInputDesktop(0, false, 0x10000000);
+            if (now == IntPtr.Zero) return;
+            var name = new StringBuilder(128);
+            if (!GetUserObjectInformation(now, 2, name, name.Capacity * 2, out _) || name.ToString() == desktopName || !SetThreadDesktop(now))
+            {
+                CloseDesktop(now);
+                return;
+            }
+            if (desktop != IntPtr.Zero) CloseDesktop(desktop);
+            desktop = now;
+            desktopName = name.ToString();
         }
 
         public static void SharpPixels() => SetProcessDPIAware();
@@ -146,9 +196,10 @@ namespace Daelink
                 try
                 {
                     var ip = TailscaleAddress();
-                    if (ip == null) { Thread.Sleep(5000); continue; }
+                    if (ip == null || (!system && ControlService.Running())) { Thread.Sleep(5000); continue; }
                     listener = new TcpListener(ip, Port);
                     listener.Start();
+                    listening = listener;
                     while (true)
                     {
                         var client = listener.AcceptTcpClient();
@@ -182,7 +233,9 @@ namespace Daelink
                     var s = client.GetStream();
                     s.ReadTimeout = 10000;
                     if (ReadLine(s) != "DL2 " + key) return;
-                    MoveToConsoleIfRemote();
+                    // Programs on this computer must not be able to press Yes on its admin prompts.
+                    if (system && ((IPEndPoint)client.Client.RemoteEndPoint).Address.Equals(((IPEndPoint)client.Client.LocalEndPoint).Address)) return;
+                    if (!system) MoveToConsoleIfRemote();
                     s.ReadTimeout = Timeout.Infinite;
                     s.WriteTimeout = 15000;
                     // A device that reconnects replaces its own old connection; other devices keep watching.
@@ -201,6 +254,7 @@ namespace Daelink
                         int a = 0, b = 0;
                         if (p.Length > 1 && !int.TryParse(p[1], out a)) continue;
                         if (p.Length > 2 && !int.TryParse(p[2], out b)) continue;
+                        FollowDesktop();
                         switch (p[0])
                         {
                             case "M": Mouse(0x8001, a, b, 0); break;                    // move, absolute
@@ -218,6 +272,7 @@ namespace Daelink
                 finally
                 {
                     // Never leave a button or key stuck down when the phone drops.
+                    FollowDesktop();
                     foreach (var k in held) Keyboard(k, 0, true);
                     foreach (var btn in buttons) Mouse(btn == 2 ? 0x10u : 0x4u, 0, 0, 0);
                     lock (viewers) if (from != null && viewers.TryGetValue(from, out var mine) && mine == client) viewers.Remove(from);
@@ -242,7 +297,9 @@ namespace Daelink
                     while (true)
                     {
                         if (!client.Connected) return;
-                        var area = Screen.PrimaryScreen.Bounds;
+                        FollowDesktop();
+                        var area = new Rectangle(0, 0, GetSystemMetrics(0), GetSystemMetrics(1));   // the primary screen
+                        if (area.Width < 1 || area.Height < 1) { Thread.Sleep(500); continue; }
                         if (now == null || now.Size != area.Size)
                         {
                             now?.Dispose(); before?.Dispose();
@@ -380,6 +437,11 @@ namespace Daelink
         [StructLayout(LayoutKind.Sequential)] struct Input { public uint type; public InputUnion u; }
         [StructLayout(LayoutKind.Sequential)] struct CursorInfo { public int size, flags; public IntPtr cursor; public int x, y; }
 
+        [DllImport("user32.dll")] static extern int GetSystemMetrics(int index);
+        [DllImport("user32.dll", SetLastError = true)] static extern IntPtr OpenInputDesktop(uint flags, bool inherit, uint access);
+        [DllImport("user32.dll", SetLastError = true)] static extern bool SetThreadDesktop(IntPtr desktop);
+        [DllImport("user32.dll")] static extern bool CloseDesktop(IntPtr desktop);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool GetUserObjectInformation(IntPtr handle, int what, StringBuilder text, int bytes, out int needed);
         [DllImport("user32.dll")] static extern uint SendInput(uint n, Input[] inputs, int size);
         [DllImport("user32.dll")] static extern bool GetCursorInfo(ref CursorInfo info);
         [DllImport("user32.dll")] static extern bool DrawIcon(IntPtr hdc, int x, int y, IntPtr icon);

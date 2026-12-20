@@ -14,6 +14,12 @@ namespace Daelink
         [STAThread]
         static void Main(string[] argv)
         {
+            // Full control (ControlService). No windows in any of these.
+            if (argv.Length == 1 && argv[0] == "--service") { ControlService.RunService(); return; }
+            if (argv.Length == 2 && argv[0] == "--share-system") { ShareScreen.RunAsSystem(argv[1]); return; }
+            if (argv.Length == 2 && argv[0] == "--install-service") { Environment.ExitCode = ControlService.Install(argv[1]); return; }
+            if (argv.Length == 1 && argv[0] == "--remove-service") { Environment.ExitCode = ControlService.Remove(); return; }
+
             if (argv.Contains("--share"))
             {
                 Application.EnableVisualStyles();
