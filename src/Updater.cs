@@ -118,6 +118,7 @@ Get-Process adb, scrcpy -ErrorAction SilentlyContinue | Where-Object { $_.Path -
 $exe = Join-Path $app 'Daelink.exe'
 $others = @(Get-CimInstance Win32_Process -Filter ""Name='Daelink.exe'"" | Where-Object { $_.ExecutablePath -eq $exe })
 $shared = [bool]($others | Where-Object { $_.CommandLine -match '--share\s*$' })
+$keys = $others | ForEach-Object { if ($_.CommandLine -match '--keys .+$') { $Matches[0] } } | Select-Object -First 1
 $others | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
 Start-Sleep -Seconds 1
 $backup = Join-Path $work 'previous'
@@ -130,6 +131,7 @@ try {
     [System.Windows.Forms.MessageBox]::Show(""The update could not be installed, so the old version was kept.`n$_"", 'Daelink') | Out-Null
 }
 if ($shared) { Start-Process -FilePath $exe -ArgumentList '--share' }
+if ($keys) { Start-Process -FilePath $exe -ArgumentList $keys }
 Start-Process -FilePath $exe
 ";
 

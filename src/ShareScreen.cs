@@ -240,9 +240,11 @@ namespace Daelink
                     client.NoDelay = true;
                     var s = client.GetStream();
                     s.ReadTimeout = 10000;
-                    if (ReadLine(s) != "DL2 " + key) return;
+                    var hello = ReadLine(s);
+                    if (hello != "DL2 " + key && hello != "DLK " + key) return;
                     // Programs on this computer must not be able to press Yes on its admin prompts.
                     if (system && ((IPEndPoint)client.Client.RemoteEndPoint).Address.Equals(((IPEndPoint)client.Client.LocalEndPoint).Address)) return;
+                    if (hello.StartsWith("DLK")) { InputReceiver.Serve(s, FollowDesktop); return; }   // keyboard and mouse only
                     if (!system) MoveToConsoleIfRemote();
                     s.ReadTimeout = Timeout.Infinite;
                     s.WriteTimeout = 15000;
@@ -407,6 +409,16 @@ namespace Daelink
                 m.Write(jpegs[i], 0, jpegs[i].Length);
             }
             return m;
+        }
+
+        public static void SendMouse(uint flags, int x, int y, int data) => Mouse(flags, x, y, data);
+
+        /// <summary>One key with its scan code, as games and remote programs expect. flags: 1 extended, 2 up, 4 character.</summary>
+        public static void SendKey(int vk, int scan, int flags)
+        {
+            var i = new Input { type = 1 };
+            i.u.key = new KeyInput { vk = (ushort)vk, scan = (ushort)scan, flags = (uint)flags };
+            SendInput(1, new[] { i }, Marshal.SizeOf(typeof(Input)));
         }
 
         static void Mouse(uint flags, int x, int y, int data)

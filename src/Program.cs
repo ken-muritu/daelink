@@ -40,6 +40,17 @@ namespace Daelink
                 return;
             }
 
+            var keys = Array.IndexOf(argv, "--keys");
+            if (keys >= 0 && keys + 1 < argv.Length)
+            {
+                ShareScreen.SharpPixels();
+                Application.EnableVisualStyles();
+                using (var s = typeof(Program).Assembly.GetManifestResourceStream("daelink.ico"))
+                    AppIcon = new Icon(s);
+                KeyShare.Run(argv[keys + 1]);
+                return;
+            }
+
             // One Daelink at a time; a second launch brings the first one forward and connects.
             using (var mutex = new Mutex(true, @"Local\Daelink", out bool first))
             using (var show = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\Daelink.Show"))

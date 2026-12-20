@@ -75,6 +75,7 @@ namespace Daelink
                     else
                     {
                         if (res[3].Item1) acts.Add(Tuple.Create("Screen", (Action)(() => LaptopDo(Laptops.OpenScreen, it)), true));
+                        if (res[3].Item1) acts.Add(Tuple.Create("Keyboard", (Action)(() => LaptopDo(Laptops.ShareKeys, it)), false));
                         if (res[2].Item1) acts.Add(Tuple.Create("Desktop", (Action)(() => LaptopDo(Laptops.OpenDesktop, it)), !res[3].Item1));
                         acts.Add(Tuple.Create("Terminal", (Action)(() => LaptopDo(Laptops.OpenTerminal, it)), !res[2].Item1 && !res[3].Item1));
                     }

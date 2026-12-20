@@ -349,6 +349,10 @@ namespace Daelink
         public static void OpenScreen(Laptop item)
             => Process.Start(new ProcessStartInfo(Assembly.GetExecutingAssembly().Location, "--view \"" + item.Name.Replace("\"", "") + "\"") { UseShellExecute = false });
 
+        /// <summary>Uses this laptop's keyboard and mouse on the other one.</summary>
+        public static void ShareKeys(Laptop item)
+            => Process.Start(new ProcessStartInfo(Assembly.GetExecutingAssembly().Location, "--keys \"" + item.Name.Replace("\"", "") + "\"") { UseShellExecute = false });
+
         public static int RdpPort(string host) => RdpPorts.FirstOrDefault(p => PortOpen(host, p, 2000));
 
         /// <summary>One line per link: (ok, text), with what to do when it is broken.</summary>
