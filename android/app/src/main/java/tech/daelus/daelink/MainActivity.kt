@@ -85,16 +85,10 @@ class MainActivity : AppCompatActivity() {
                     runOnUiThread { state.text = if (up) "ready" else "not answering"; if (!up) state.setTextColor(brass) }
                 }.start()
                 row.addView(t, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-                if (m.share in 1..65535 && m.key.isNotEmpty()) row.addView(Button(this).apply {
-                    text = "Share screen"; isAllCaps = false
-                    setOnClickListener {
-                        Tailscale.ensure(this@MainActivity) {
-                            startActivity(Intent(this@MainActivity, ShareActivity::class.java)
-                                .putExtra("host", m.ip).putExtra("port", m.share).putExtra("key", m.key).putExtra("name", m.name))
-                        }
-                    }
-                })
-                row.addView(Button(this).apply { text = "Control"; isAllCaps = false; setOnClickListener { openMachine(m) } })
+                val shares = m.share in 1..65535 && m.key.isNotEmpty()
+                // Sharing keeps the computer's own keyboard and mouse working, so Control prefers it.
+                if (shares) row.addView(Button(this).apply { text = "Remote Desktop"; isAllCaps = false; setOnClickListener { openMachine(m) } })
+                row.addView(Button(this).apply { text = "Control"; isAllCaps = false; setOnClickListener { if (shares) shareOrOpen(m) else openMachine(m) } })
                 box.addView(row)
             }
         }
@@ -124,6 +118,20 @@ class MainActivity : AppCompatActivity() {
             }.start()
         }
         Tailscale.ensure(this, otherwise = { open() }) { open() }
+    }
+
+    /** Shares the computer's screen; falls back to Remote Desktop when sharing isn't running (nobody signed in). */
+    private fun shareOrOpen(m: Vm) {
+        Tailscale.ensure(this) {
+            Thread {
+                val up = Tailscale.answers(m.ip, m.share)
+                runOnUiThread {
+                    if (!up) openMachine(m)
+                    else startActivity(Intent(this, ShareActivity::class.java)
+                        .putExtra("host", m.ip).putExtra("port", m.share).putExtra("key", m.key).putExtra("name", m.name))
+                }
+            }.start()
+        }
     }
 
     /** A laptop you sit at: no takeover step, just open its screen. */

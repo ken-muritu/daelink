@@ -86,7 +86,7 @@ namespace Daelink
         static void AllowAutoConsole()
         {
             var sys = Environment.SystemDirectory;
-            var run = sys + @"\WindowsPowerShell\v1.0\powershell.exe -NoProfile -WindowStyle Hidden -Command \"" + sys + @"\tscon.exe (Get-Process -Id $PID).SessionId /dest:console\"";
+            var run = sys + @"\WindowsPowerShell\v1.0\powershell.exe -NoProfile -WindowStyle Hidden -Command """ + sys + @"\tscon.exe (Get-Process -Id $PID).SessionId /dest:console""";
             var args = "/Create /F /TN " + ConsoleTask + " /SC ONCE /ST 00:00 /RL HIGHEST /IT /TR \"" + run.Replace("\"", "\\\"") + "\"";
             try { Process.Start(new ProcessStartInfo(Path.Combine(sys, "schtasks.exe"), args) { UseShellExecute = true, Verb = "runas", WindowStyle = ProcessWindowStyle.Hidden }); }
             catch (System.ComponentModel.Win32Exception) { }   // the prompt was declined
