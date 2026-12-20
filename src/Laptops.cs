@@ -331,6 +331,24 @@ namespace Daelink
             return code == 0 && o != null && o.Contains("ok");
         }
 
+        static readonly Regex ShareKeyRe = new Regex("^[0-9a-f]{32}$");
+
+        /// <summary>The other laptop's screen sharing key, read over the paired SSH link so nobody has to copy it.</summary>
+        public static string ShareKey(Laptop item)
+        {
+            var ssh = SshExe("ssh.exe");
+            if (ssh == null) throw new InvalidOperationException("The OpenSSH Client is not installed (Settings > Apps > Optional features).");
+            int code;
+            var o = Run(ssh, SshArgs(item, "-o BatchMode=yes -o ConnectTimeout=8 ") + " \"cmd /c type %APPDATA%\\Daelink\\share.key\"", 15000, out code);
+            var key = (o ?? "").Trim();
+            if (code != 0 || !ShareKeyRe.IsMatch(key)) throw new InvalidOperationException("Could not get the sharing key from " + item.Name + ".");
+            return key;
+        }
+
+        /// <summary>Opens the other laptop's screen in its own window.</summary>
+        public static void OpenScreen(Laptop item)
+            => Process.Start(new ProcessStartInfo(Assembly.GetExecutingAssembly().Location, "--view \"" + item.Name.Replace("\"", "") + "\"") { UseShellExecute = false });
+
         public static int RdpPort(string host) => RdpPorts.FirstOrDefault(p => PortOpen(host, p, 2000));
 
         /// <summary>One line per link: (ok, text), with what to do when it is broken.</summary>
@@ -347,6 +365,8 @@ namespace Daelink
             o.Add(Tuple.Create(ok, ok ? "Terminal login works" : "Login refused: run the setup line on that laptop again"));
             int p = RdpPort(item.Host);
             o.Add(Tuple.Create(p != 0, p != 0 ? "Remote Desktop ready" : "Remote Desktop is off (Windows Home cannot host it)"));
+            bool shares = PortOpen(item.Host, ShareScreen.Port, 2000);
+            o.Add(Tuple.Create(shares, shares ? "Screen sharing ready" : "Screen sharing is off: click Share this screen there"));
             return o;
         }
 

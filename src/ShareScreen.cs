@@ -18,11 +18,12 @@ using System.Windows.Forms;
 namespace Daelink
 {
     /// <summary>
-    /// "Daelink.exe --share": sends this computer's screen to the phone app and accepts its touches and typing.
+    /// "Daelink.exe --share": sends this computer's screen to the phone app or another laptop's Daelink (ScreenViewer)
+    /// and accepts its mouse, touches and typing. Several devices can watch at once.
     /// Unlike Remote Desktop it takes nothing over, so this computer's own keyboard and mouse keep working.
     /// Listens only on the Tailscale address, and every connection must give the key in share.key.
     /// Frames: width, height, tile count, then per tile x, y, length and a JPEG (big-endian int32). Only what
-    /// changed is sent; count 0 means the screen cannot be read. The phone answers "A" after each frame and
+    /// changed is sent; count 0 means the screen cannot be read. The viewer answers "A" after each frame and
     /// sends input as short text lines.
     /// </summary>
     static class ShareScreen
@@ -32,7 +33,7 @@ namespace Daelink
         const int InFlight = 3;
         const string ConsoleTask = "DaelinkToConsole";
         static NotifyIcon tray;
-        static TcpClient current;
+        static readonly Dictionary<string, TcpClient> viewers = new Dictionary<string, TcpClient>();   // by address
 
         static string KeyPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Daelink", "share.key");
 
@@ -70,6 +71,32 @@ namespace Daelink
                 tray.Visible = false;
                 GC.KeepAlive(one);
             }
+        }
+
+        public static void SharpPixels() => SetProcessDPIAware();
+
+        const string FirewallRule = "Daelink screen from Tailscale only";
+
+        /// <summary>Lets Tailscale devices (and nothing else) reach the sharing port. Asks for admin once; false when declined.</summary>
+        public static bool AllowThroughFirewall()
+        {
+            var netsh = Path.Combine(Environment.SystemDirectory, "netsh.exe");
+            using (var p = Process.Start(new ProcessStartInfo(netsh, "advfirewall firewall show rule name=\"" + FirewallRule + "\"") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true }))
+            {
+                p.StandardOutput.ReadToEnd();
+                p.WaitForExit();
+                if (p.ExitCode == 0) return true;
+            }
+            try
+            {
+                var add = "advfirewall firewall add rule name=\"" + FirewallRule + "\" dir=in action=allow protocol=TCP localport=" + Port + " remoteip=100.64.0.0/10 profile=any";
+                using (var p = Process.Start(new ProcessStartInfo(netsh, add) { UseShellExecute = true, Verb = "runas", WindowStyle = ProcessWindowStyle.Hidden }))
+                {
+                    p.WaitForExit();
+                    return p.ExitCode == 0;
+                }
+            }
+            catch (System.ComponentModel.Win32Exception) { return false; }   // the prompt was declined
         }
 
         static void ToConsole()
@@ -145,8 +172,10 @@ namespace Daelink
         {
             var held = new System.Collections.Generic.HashSet<int>();
             var buttons = new System.Collections.Generic.HashSet<int>();
+            string from = null;
+            // Not disposed here: the frame thread may still be waiting on it, and disposing it then ends the whole program.
+            var ack = new SemaphoreSlim(InFlight);
             using (client)
-            using (var ack = new SemaphoreSlim(InFlight))
             {
                 try
                 {
@@ -157,7 +186,10 @@ namespace Daelink
                     MoveToConsoleIfRemote();
                     s.ReadTimeout = Timeout.Infinite;
                     s.WriteTimeout = 15000;
-                    var old = Interlocked.Exchange(ref current, client);
+                    // A device that reconnects replaces its own old connection; other devices keep watching.
+                    from = ((IPEndPoint)client.Client.RemoteEndPoint).Address.ToString();
+                    TcpClient old;
+                    lock (viewers) { viewers.TryGetValue(from, out old); viewers[from] = client; }
                     try { old?.Close(); } catch (ObjectDisposedException) { }
                     var frames = new Thread(() => SendFrames(client, s, ack)) { IsBackground = true };
                     frames.Start();
@@ -189,6 +221,7 @@ namespace Daelink
                     // Never leave a button or key stuck down when the phone drops.
                     foreach (var k in held) Keyboard(k, 0, true);
                     foreach (var btn in buttons) Mouse(btn == 2 ? 0x10u : 0x4u, 0, 0, 0);
+                    lock (viewers) if (from != null && viewers.TryGetValue(from, out var mine) && mine == client) viewers.Remove(from);
                     client.Close();
                     if (ack.CurrentCount < InFlight) ack.Release();
                 }

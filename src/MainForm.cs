@@ -120,11 +120,12 @@ namespace Daelink
                 moreBtn.Text = "Phone tools and settings  " + (tools.Visible ? "\u25BE" : "\u25B8");
                 Fit();
             };
-            var shareBtn = new Button { Text = "Share this screen with the phone", Size = new Size(324, 34), Margin = new Padding(18, 8, 18, 0) };
+            var shareBtn = new Button { Text = "Share this screen with my devices", Size = new Size(324, 34), Margin = new Padding(18, 8, 18, 0) };
             shareBtn.Click += (s, e) =>
             {
+                if (!ShareScreen.AllowThroughFirewall()) { SetStatus("Not shared: Windows needs your OK to let your Tailscale devices in."); return; }
                 System.Diagnostics.Process.Start(Application.ExecutablePath, "--share");
-                // Start with Windows too, so the phone can connect without anyone touching this computer.
+                // Start with Windows too, so your devices can connect without anyone touching this computer.
                 using (var run = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run"))
                     run.SetValue("DaelinkShare", "\"" + Application.ExecutablePath + "\" --share");
                 SetStatus("Sharing this screen. Stop it from the second Daelink icon by the clock.");
