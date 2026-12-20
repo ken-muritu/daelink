@@ -21,7 +21,7 @@ def tile(w, h, rgba):
     return bytes(p.save_to_bufferv("jpeg", [], [])[1])
 
 
-@unittest.skipUnless(READY, "no GTK 4 display")
+@unittest.skipUnless(READY or os.environ.get("CI"), "no GTK 4 display")  # CI must run it, so there it fails instead
 class WindowTests(unittest.TestCase):
     def test_window(self):
         from daelink.screen_window import ScreenWindow
