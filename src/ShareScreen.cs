@@ -173,8 +173,7 @@ namespace Daelink
             var held = new System.Collections.Generic.HashSet<int>();
             var buttons = new System.Collections.Generic.HashSet<int>();
             string from = null;
-            // Not disposed here: the frame thread may still be waiting on it, and disposing it then ends the whole program.
-            var ack = new SemaphoreSlim(InFlight);
+            var ack = new SemaphoreSlim(InFlight);   // not disposed: the sender thread may still be waiting on it
             using (client)
             {
                 try
