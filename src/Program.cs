@@ -57,7 +57,8 @@ namespace Daelink
             using (var mutex = new Mutex(true, @"Local\Daelink", out bool first))
             using (var show = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\Daelink.Show"))
             {
-                if (!first && (!ReplaceOlder() || !Take(mutex))) { show.Set(); return; }
+                if (!first && (SameVersionRuns() || !ReplaceOlder() || !Take(mutex))) { show.Set(); return; }
+                var running = new EventWaitHandle(false, EventResetMode.ManualReset, VersionMark);
 
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
@@ -85,7 +86,18 @@ namespace Daelink
                 if (!argv.Contains("--tray")) form.Show();
                 Application.Run();
                 GC.KeepAlive(mutex);
+                GC.KeepAlive(running);
             }
+        }
+
+        // Held by the running Daelink. Its file may have been replaced since it started, so the file cannot tell.
+        static string VersionMark => @"Local\Daelink.Version." + Updater.Current;
+
+        static bool SameVersionRuns()
+        {
+            if (!EventWaitHandle.TryOpenExisting(VersionMark, out var mark)) return false;
+            mark.Dispose();
+            return true;
         }
 
         static bool Take(Mutex mutex)
@@ -108,8 +120,8 @@ namespace Daelink
                         var id = (int)(uint)p["ProcessId"];
                         if (path == null || id == Process.GetCurrentProcess().Id || line.Contains("--") && !line.Contains("--tray")) continue;
                         var version = FileVersionInfo.GetVersionInfo(path).FileVersion;
-                        if (!Version.TryParse(version, out var theirs) || theirs >= typeof(Program).Assembly.GetName().Version) continue;
-                        if (MessageBox.Show("An older Daelink (" + theirs.ToString(3) + ") is still open. Close it and open " + Updater.Current + "?", "Daelink",
+                        if (!Version.TryParse(version, out var theirs) || theirs > typeof(Program).Assembly.GetName().Version) continue;
+                        if (MessageBox.Show("An older Daelink is still open. Close it and open " + Updater.Current + "?", "Daelink",
                                 MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return false;
                         using (var old = Process.GetProcessById(id)) { old.Kill(); return old.WaitForExit(5000); }
                     }
