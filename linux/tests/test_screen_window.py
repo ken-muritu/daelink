@@ -29,6 +29,10 @@ class WindowTests(unittest.TestCase):
         app = Gtk.Application(application_id="tech.daelus.DaelinkTest")
         app.register(None)
         win = ScreenWindow(app, "Test", "127.0.0.1", pc.port, lambda: pc.key)
+        # Only this test's input: the display's own pointer and focus events would land in between.
+        win.disconnect(win.focus_watch)
+        for c in list(win.picture.observe_controllers()):
+            win.picture.remove_controller(c)
         win.present()
         loop = GLib.MainContext.default()
 

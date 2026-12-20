@@ -52,7 +52,11 @@ jobs:
       - name: Install GTK 4 for Python
         run: sudo apt-get update && sudo apt-get install -y python3-gi gir1.2-gtk-4.0 desktop-file-utils xvfb
       - name: Unit tests
-        run: xvfb-run -a python3 -m unittest discover -s linux/tests -v
+        run: |
+          set -o pipefail
+          check() { "$@" 2>&1 | tee /tmp/t.log || { grep -E '^(FAIL|ERROR|[A-Za-z.]*(Error|Exception))' /tmp/t.log | head -6 | sed 's/^/::error::/'; exit 1; }; }
+          check xvfb-run -a python3 -m unittest discover -s linux/tests -v
+          for i in $(seq 10); do check xvfb-run -a python3 linux/tests/test_screen_window.py; done
       - name: Package with scrcpy
         run: linux/build.sh "$SCRCPY_VERSION"
       - name: Check the package

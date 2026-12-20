@@ -43,7 +43,7 @@ class ScreenWindow(Gtk.ApplicationWindow):
         wheel = Gtk.EventControllerScroll(flags=Gtk.EventControllerScrollFlags.VERTICAL)
         wheel.connect("scroll", self.scroll)
         self.picture.add_controller(wheel)
-        self.connect("notify::is-active", lambda *_a: None if self.is_active() else self.release_all())
+        self.focus_watch = self.connect("notify::is-active", lambda *_a: None if self.is_active() else self.release_all())
         self.connect("close-request", self.closed)
 
         self.client = screen.Client(host, port, fetch_key, self.frame, self.say)
