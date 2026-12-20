@@ -1,7 +1,9 @@
 using System;
+using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Linq;
+using System.Management;
 using System.Threading;
 using System.Windows.Forms;
 
@@ -55,7 +57,7 @@ namespace Daelink
             using (var mutex = new Mutex(true, @"Local\Daelink", out bool first))
             using (var show = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\Daelink.Show"))
             {
-                if (!first) { show.Set(); return; }
+                if (!first && (!ReplaceOlder() || !Take(mutex))) { show.Set(); return; }
 
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
@@ -84,6 +86,36 @@ namespace Daelink
                 Application.Run();
                 GC.KeepAlive(mutex);
             }
+        }
+
+        static bool Take(Mutex mutex)
+        {
+            try { return mutex.WaitOne(5000); }
+            catch (AbandonedMutexException) { return true; }   // the older one was ended while it held it
+        }
+
+        /// <summary>When the Daelink already running is an older version, offers to close it. True when it was closed.</summary>
+        static bool ReplaceOlder()
+        {
+            try
+            {
+                var session = Process.GetCurrentProcess().SessionId;
+                using (var q = new ManagementObjectSearcher("SELECT ProcessId, ExecutablePath, CommandLine FROM Win32_Process WHERE Name='Daelink.exe' AND SessionId=" + session))
+                    foreach (ManagementObject p in q.Get())
+                    {
+                        var path = p["ExecutablePath"] as string;
+                        var line = p["CommandLine"] as string ?? "";
+                        var id = (int)(uint)p["ProcessId"];
+                        if (path == null || id == Process.GetCurrentProcess().Id || line.Contains("--") && !line.Contains("--tray")) continue;
+                        var version = FileVersionInfo.GetVersionInfo(path).FileVersion;
+                        if (!Version.TryParse(version, out var theirs) || theirs >= typeof(Program).Assembly.GetName().Version) continue;
+                        if (MessageBox.Show("An older Daelink (" + theirs.ToString(3) + ") is still open. Close it and open " + Updater.Current + "?", "Daelink",
+                                MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return false;
+                        using (var old = Process.GetProcessById(id)) { old.Kill(); return old.WaitForExit(5000); }
+                    }
+            }
+            catch (Exception ex) when (ex is ManagementException || ex is ArgumentException || ex is InvalidOperationException || ex is IOException || ex is System.ComponentModel.Win32Exception) { }
+            return false;
         }
 
         /// <summary>scrcpy.exe beside the app or one folder down (the release zip ships scrcpy-win64-vX/).</summary>

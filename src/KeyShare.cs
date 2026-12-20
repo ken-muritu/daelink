@@ -4,6 +4,8 @@ using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Linq;
+using System.Net;
+using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -39,6 +41,7 @@ namespace Daelink
         bool moving;
         Stream link;
         bool away;                 // keyboard and mouse are on the other laptop
+        volatile bool watched;     // the other laptop is controlling this one right now (Screen or Keyboard there)
         int pushes;
         readonly HashSet<int> keysHere = new HashSet<int>(), keysThere = new HashSet<int>();
         readonly HashSet<int> buttonsHere = new HashSet<int>(), buttonsThere = new HashSet<int>();
@@ -189,13 +192,16 @@ namespace Daelink
                         var hello = Encoding.ASCII.GetBytes("DLK " + key + "\n");
                         s.Write(hello, 0, hello.Length);
                         var reader = new BufferedStream(s);
+                        var them = ((IPEndPoint)c.Client.RemoteEndPoint).Address;
                         string line;
                         while ((line = InputReceiver.ReadLine(reader)) != null)
                         {
+                            if (ok && line == "B") watched = ControlledBy(them);   // once a second
                             if (!ok)
                             {
                                 if (line != "OK") break;
                                 ok = true;
+                                watched = ControlledBy(them);
                                 lock (sync) { queue.Clear(); link = s; }
                                 Title("ready for " + name);
                                 if (told != "on") { told = "on"; Tell("Ready. Push the pointer against the " + Sides[side] + " edge, or press Ctrl+Alt+K, to use " + name + "."); }
@@ -215,6 +221,24 @@ namespace Daelink
                 if (!ok && told != problem) { told = problem; Tell(problem); }
                 if (closing.WaitOne(ok ? 500 : 3000)) return;
             }
+        }
+
+        static bool ControlledBy(IPAddress them)
+        {
+            try
+            {
+                return IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpConnections()
+                    .Any(c => c.State == TcpState.Established && c.LocalEndPoint.Port == ShareScreen.Port && c.RemoteEndPoint.Address.Equals(them));
+            }
+            catch (NetworkInformationException) { return false; }
+        }
+
+        /// <summary>Input the other laptop sent here must not be sent back to it: the two would chase each other.
+        /// Releases still act here, so nothing stays held down.</summary>
+        bool Echo(bool injected, bool release, out bool swallow)
+        {
+            lock (sync) swallow = away && !release;
+            return injected && watched;
         }
 
         void Queue(string line)   // with sync held
@@ -298,6 +322,8 @@ namespace Daelink
             if (code == 0)
             {
                 var k = (KeyData)Marshal.PtrToStructure(data, typeof(KeyData));
+                if (Echo((k.flags & 0x10) != 0, (k.flags & 0x80) != 0, out var swallow))
+                    return swallow ? (IntPtr)1 : CallNextHookEx(IntPtr.Zero, code, message, data);
                 if (Key(k.vk, k.scan, (k.flags & 1) != 0, (k.flags & 0x80) != 0)) return (IntPtr)1;
             }
             return CallNextHookEx(IntPtr.Zero, code, message, data);
@@ -343,6 +369,9 @@ namespace Daelink
             if (code == 0)
             {
                 var m = (MouseData)Marshal.PtrToStructure(data, typeof(MouseData));
+                var kind = (int)message;
+                if (Echo((m.flags & 1) != 0, kind == 0x202 || kind == 0x205 || kind == 0x208 || kind == 0x20C, out var swallow))
+                    return swallow ? (IntPtr)1 : CallNextHookEx(IntPtr.Zero, code, message, data);
                 GetCursorPos(out var now);
                 // Over Remote Desktop, or sent by another program (a phone's Control), positions are places on this screen.
                 var placed = (m.flags & 1) != 0 || SystemInformation.TerminalServerSession;
@@ -546,7 +575,7 @@ namespace Daelink
 
         static void Key(int vk, int bits, bool up) => ShareScreen.SendKey(vk, bits & 0xFF, (bits >> 8) | (up ? 2 : 0));
 
-        static void Button(int b, bool up)
+        public static void Button(int b, bool up)
         {
             if (b == 1) ShareScreen.SendMouse(up ? 0x4u : 0x2u, 0, 0, 0);
             else if (b == 2) ShareScreen.SendMouse(up ? 0x10u : 0x8u, 0, 0, 0);

@@ -68,7 +68,8 @@ namespace Daelink
             box.MouseWheel += (s, e) => { FlushMove(); Send("S " + e.Delta); };
             moves.Tick += (s, e) => FlushMove();
             moves.Start();
-            Deactivate += (s, e) => ReleaseAll();
+            Deactivate += (s, e) => { HookKeys(); ReleaseAll(); };
+            Activated += (s, e) => HookKeys();
             Shown += (s, e) => { box.Focus(); new Thread(Loop) { IsBackground = true }.Start(); };
         }
 
@@ -164,7 +165,8 @@ namespace Daelink
 
         void Press(MouseEventArgs e, bool down)
         {
-            var b = e.Button == MouseButtons.Left ? 1 : e.Button == MouseButtons.Right ? 2 : 0;
+            var b = e.Button == MouseButtons.Left ? 1 : e.Button == MouseButtons.Right ? 2 : e.Button == MouseButtons.Middle ? 3
+                : e.Button == MouseButtons.XButton1 ? 4 : e.Button == MouseButtons.XButton2 ? 5 : 0;
             if (b == 0) return;
             if (down && box.ToRemote(e.Location) == null) return;   // the black border
             pendingMove = e.Location;
@@ -203,16 +205,61 @@ namespace Daelink
             {
                 FormBorderStyle = FormBorderStyle.Sizable;
                 WindowState = stateBefore;
+                HookKeys();
                 return;
             }
             stateBefore = WindowState;
             WindowState = FormWindowState.Normal;   // a maximised window would keep clear of the taskbar
             FormBorderStyle = FormBorderStyle.None;
             WindowState = FormWindowState.Maximized;
+            HookKeys();
         }
+
+        // Windows keeps the Windows key, Alt+Tab, Alt+Esc and Ctrl+Esc for itself. In full screen they go to the other
+        // laptop, as the rest of the keyboard does.
+        delegate IntPtr HookProc(int code, IntPtr message, IntPtr data);
+        HookProc keyProc;
+        IntPtr keyHook;
+
+        void HookKeys()
+        {
+            var want = ActiveForm == this && FormBorderStyle == FormBorderStyle.None && !IsDisposed;
+            if (want == (keyHook != IntPtr.Zero)) return;
+            if (!want) { UnhookWindowsHookEx(keyHook); keyHook = IntPtr.Zero; return; }
+            keyProc = OnSystemKey;
+            keyHook = SetWindowsHookEx(13, keyProc, GetModuleHandle(null), 0);
+        }
+
+        IntPtr OnSystemKey(int code, IntPtr message, IntPtr data)
+        {
+            if (code == 0)
+            {
+                int vk = Marshal.ReadInt32(data), flags = Marshal.ReadInt32(data, 8);
+                bool up = (flags & 0x80) != 0, alt = (flags & 0x20) != 0;
+                var ours = vk == 0x5B || vk == 0x5C || alt && (vk == 0x09 || vk == 0x1B) || vk == 0x1B && (ModifierKeys & Keys.Control) != 0;
+                if (!up && ours)
+                {
+                    keysDown.Add(vk);
+                    Send("H " + vk + " 1");
+                    return (IntPtr)1;
+                }
+                if (up && ours && keysDown.Remove(vk))
+                {
+                    Send("H " + vk + " 0");
+                    return (IntPtr)1;
+                }
+            }
+            return CallNextHookEx(IntPtr.Zero, code, message, data);
+        }
+
+        [DllImport("user32.dll")] static extern IntPtr SetWindowsHookEx(int type, HookProc proc, IntPtr module, uint thread);
+        [DllImport("user32.dll")] static extern bool UnhookWindowsHookEx(IntPtr hook);
+        [DllImport("user32.dll")] static extern IntPtr CallNextHookEx(IntPtr hook, int code, IntPtr message, IntPtr data);
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern IntPtr GetModuleHandle(string name);
 
         protected override void OnFormClosed(FormClosedEventArgs e)
         {
+            if (keyHook != IntPtr.Zero) { UnhookWindowsHookEx(keyHook); keyHook = IntPtr.Zero; }
             ReleaseAll();
             closing.Set();
             moves.Dispose();

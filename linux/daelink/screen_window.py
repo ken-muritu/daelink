@@ -113,7 +113,7 @@ class ScreenWindow(Gtk.ApplicationWindow):
         return True
 
     def press(self, button, x, y):
-        b = {1: 1, 3: 2}.get(button)
+        b = {1: 1, 3: 2, 2: 3, 8: 4, 9: 5}.get(button)
         if b and self.remote(x, y):
             self.pointer = (x, y)
             self.flush_move()
@@ -121,7 +121,7 @@ class ScreenWindow(Gtk.ApplicationWindow):
             self.client.send("D %d" % b)
 
     def release(self, button, x, y):
-        b = {1: 1, 3: 2}.get(button)
+        b = {1: 1, 3: 2, 2: 3, 8: 4, 9: 5}.get(button)
         if b in self.buttons:
             self.pointer = (x, y)
             self.flush_move()

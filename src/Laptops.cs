@@ -319,6 +319,14 @@ namespace Daelink
             catch (SocketException) { return false; }
         }
 
+        /// <summary>Is this address the laptop Daelink is running on?</summary>
+        public static bool IsThisLaptop(string host)
+        {
+            if (!IPAddress.TryParse(host ?? "", out var ip)) return string.Equals(host, Environment.MachineName, StringComparison.OrdinalIgnoreCase);
+            return IPAddress.IsLoopback(ip) || System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces()
+                .SelectMany(n => n.GetIPProperties().UnicastAddresses).Any(a => a.Address.Equals(ip));
+        }
+
         static string SshArgs(Laptop item, string extra)
             => "-i \"" + KeyPath + "\" -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new -o ServerAliveInterval=30 " + extra + item.User + "@" + item.Host;
 
@@ -359,6 +367,11 @@ namespace Daelink
         public static List<Tuple<bool, string>> Check(Laptop item)
         {
             var o = new List<Tuple<bool, string>>();
+            if (IsThisLaptop(item.Host))
+            {
+                o.Add(Tuple.Create(false, "This is the laptop you are on. You can remove this card."));
+                return o;
+            }
             if (!PortOpen(item.Host, 22, 4000))
             {
                 o.Add(Tuple.Create(false, "Cannot reach " + item.Name + ". Is it on, online, and signed in to the same Tailscale account?"));

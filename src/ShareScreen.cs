@@ -246,7 +246,7 @@ namespace Daelink
                     if (system && ((IPEndPoint)client.Client.RemoteEndPoint).Address.Equals(((IPEndPoint)client.Client.LocalEndPoint).Address)) return;
                     if (hello.StartsWith("DLK")) { InputReceiver.Serve(s, FollowDesktop); return; }   // keyboard and mouse only
                     if (!system) MoveToConsoleIfRemote();
-                    s.ReadTimeout = Timeout.Infinite;
+                    s.ReadTimeout = 20000;   // a viewer answers every frame, and one is sent at least every 5 seconds
                     s.WriteTimeout = 15000;
                     var frames = new Thread(() => SendFrames(client, s, ack)) { IsBackground = true };
                     frames.Start();
@@ -263,8 +263,8 @@ namespace Daelink
                         switch (p[0])
                         {
                             case "M": Mouse(0x8001, a, b, 0); break;                    // move, absolute
-                            case "D": buttons.Add(a); Mouse(a == 2 ? 0x8u : 0x2u, 0, 0, 0); break;
-                            case "U": buttons.Remove(a); Mouse(a == 2 ? 0x10u : 0x4u, 0, 0, 0); break;
+                            case "D": buttons.Add(a); InputReceiver.Button(a, false); break;
+                            case "U": buttons.Remove(a); InputReceiver.Button(a, true); break;
                             case "S": Mouse(0x800, 0, 0, Math.Max(-1200, Math.Min(1200, a))); break;
                             case "K": Keyboard(a, 0, false); Keyboard(a, 0, true); break;
                             case "H": if (b == 1) held.Add(a); else held.Remove(a); Keyboard(a, 0, b != 1); break;
@@ -279,7 +279,7 @@ namespace Daelink
                     // Never leave a button or key stuck down when the phone drops.
                     FollowDesktop();
                     foreach (var k in held) Keyboard(k, 0, true);
-                    foreach (var btn in buttons) Mouse(btn == 2 ? 0x10u : 0x4u, 0, 0, 0);
+                    foreach (var btn in buttons) InputReceiver.Button(btn, true);
                     client.Close();
                     if (ack.CurrentCount < InFlight) ack.Release();
                 }
@@ -431,7 +431,11 @@ namespace Daelink
         static void Keyboard(int vk, int unicode, bool up)
         {
             var i = new Input { type = 1 };
-            i.u.key = new KeyInput { vk = (ushort)vk, scan = (ushort)unicode, flags = (up ? 2u : 0u) | (vk == 0 ? 4u : 0u) };
+            // Arrows and their neighbours must be marked as such, or Windows takes them for number pad keys and Shift+arrow
+            // stops selecting.
+            var extended = vk >= 0x21 && vk <= 0x28 || vk == 0x2C || vk == 0x2D || vk == 0x2E || vk == 0x5B || vk == 0x5C || vk == 0x5D || vk == 0x6F || vk == 0x90 || vk == 0xA3 || vk == 0xA5;
+            var scan = vk == 0 ? unicode : (int)MapVirtualKey((uint)vk, 0);
+            i.u.key = new KeyInput { vk = (ushort)vk, scan = (ushort)scan, flags = (up ? 2u : 0u) | (vk == 0 ? 4u : 0u) | (extended ? 1u : 0u) };
             SendInput(1, new[] { i }, Marshal.SizeOf(typeof(Input)));
         }
 
@@ -446,6 +450,7 @@ namespace Daelink
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool GetUserObjectInformation(IntPtr handle, int what, StringBuilder text, int bytes, out int needed);
         [DllImport("user32.dll")] static extern uint SendInput(uint n, Input[] inputs, int size);
         [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
+        [DllImport("user32.dll")] static extern uint MapVirtualKey(uint code, uint kind);
         [DllImport("kernel32.dll")] static extern int WTSGetActiveConsoleSessionId();
         [DllImport("msvcrt.dll", CallingConvention = CallingConvention.Cdecl)] static extern int memcmp(IntPtr a, IntPtr b, IntPtr count);
         [DllImport("msvcrt.dll", CallingConvention = CallingConvention.Cdecl)] static extern IntPtr memcpy(IntPtr to, IntPtr from, IntPtr count);
