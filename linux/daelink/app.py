@@ -802,15 +802,19 @@ class Panel(Gtk.ApplicationWindow):
                 elif not res[1][0]:
                     text = "\u2717 " + res[1][1]
                 else:
-                    text = "\u2713 Ready" if res[2][0] else "\u2713 Ready (terminal only: no Remote Desktop)"
+                    text = "\u2713 Ready" if res[2][0] or res[3][0] else (
+                        "\u2713 Terminal only. To see its screen, click Share this screen in Daelink there.")
                 remove = ("Remove", gone, False)
                 if not res[0][0]:
                     acts = [("Try again", self.render_devices, True), remove]
                 elif not res[1][0]:
                     acts = [("Set up again", lambda: self.add_laptop_dialog(self, self.render_devices, item), True), remove]
                 else:
-                    acts = ([("Desktop", lambda: self._laptop_do(laptops.open_desktop, item), True)] if res[2][0] else []) + [
-                        ("Terminal", lambda: self._laptop_do(laptops.open_terminal, item), not res[2][0]), remove]
+                    acts = [("Terminal", lambda: self._laptop_do(laptops.open_terminal, item), not (res[2][0] or res[3][0])), remove]
+                    if res[2][0]:
+                        acts.insert(0, ("Desktop", lambda: self._laptop_do(laptops.open_desktop, item), not res[3][0]))
+                    if res[3][0]:
+                        acts.insert(0, ("Screen", lambda: self._laptop_do(laptops.open_screen, item), True))
                 GLib.idle_add(lambda: (state.set_label(text), fill(row, acts), False)[-1])
             state, row = card(item["name"], "Checking...", [("Remove", gone, False)])
             threading.Thread(target=probe, args=(item, state, row), daemon=True).start()

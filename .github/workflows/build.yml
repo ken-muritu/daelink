@@ -1,7 +1,7 @@
 name: build
 on:
   push:
-    branches: [main]
+    branches: [main, desktop-viewer]
     tags: ['v*']
   pull_request:
   workflow_dispatch:
@@ -50,9 +50,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install GTK 4 for Python
-        run: sudo apt-get update && sudo apt-get install -y python3-gi gir1.2-gtk-4.0 desktop-file-utils
+        run: sudo apt-get update && sudo apt-get install -y python3-gi gir1.2-gtk-4.0 desktop-file-utils xvfb
       - name: Unit tests
-        run: python3 -m unittest discover -s linux/tests -v
+        run: xvfb-run -a python3 -m unittest discover -s linux/tests -v
       - name: Package with scrcpy
         run: linux/build.sh "$SCRCPY_VERSION"
       - name: Check the package

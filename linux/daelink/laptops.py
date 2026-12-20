@@ -10,7 +10,10 @@ import re
 import shutil
 import socket
 import subprocess
+import sys
 import threading
+
+from . import screen
 
 CONFIG = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "Daelink")
 FILE = os.path.join(CONFIG, "laptops.json")
@@ -19,6 +22,7 @@ SETUP_SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", 
 RDP_PORTS = (3389, 3390)
 HOST_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.\-]{0,252}$")
 USER_RE = re.compile(r"^[^\s\"'`;&|<>$\\/:*?]{1,64}$")
+SHARE_KEY_RE = re.compile(r"^[0-9a-f]{32}$")
 PUBKEY_RE = re.compile(r"^ssh-ed25519 [A-Za-z0-9+/=]+( [\w.@\-]+)?$")
 
 
@@ -204,7 +208,23 @@ def check(item):
     out.append((ok, "Terminal login works" if ok else "Login refused: run the setup line on that laptop again"))
     p = rdp_port(h)
     out.append((bool(p), "Remote Desktop ready" if p else "Remote Desktop is off (Windows Home cannot host it)"))
+    shares = port_open(h, screen.PORT, 2)
+    out.append((shares, "Screen sharing ready" if shares else "Screen sharing is off: click Share this screen there"))
     return out
+
+
+def share_key(item):
+    """The other laptop's screen sharing key, read over the paired SSH link so nobody has to copy it."""
+    r = _run(ssh_args(item, ("-o", "BatchMode=yes", "-o", "ConnectTimeout=8")) + ["cmd /c type %APPDATA%\\Daelink\\share.key"], 15)
+    key = r.stdout.strip() if r and r.returncode == 0 else ""
+    if not SHARE_KEY_RE.match(key):
+        raise RuntimeError("Could not get the sharing key from %s." % item["name"])
+    return key
+
+
+def open_screen(item):
+    """The other laptop's screen in its own window (and its own process, like the Windows app)."""
+    subprocess.Popen([sys.executable, "-m", "daelink", "laptop", "screen", item["name"]], start_new_session=True)
 
 
 TERMINALS = (("ptyxis", ["--"]), ("gnome-terminal", ["--"]), ("kgx", ["-e"]), ("konsole", ["-e"]), ("xfce4-terminal", ["-x"]),
@@ -255,7 +275,7 @@ def setup_link():
 def cli(argv):
     usage = ("daelink laptop add <name> <windows-user> <address>   save a laptop\n"
              "daelink laptop setup                                 print the one line to paste on the Windows laptop\n"
-             "daelink laptop list | check <name> | terminal <name> | desktop <name> | remove <name>")
+             "daelink laptop list | check <name> | screen <name> | terminal <name> | desktop <name> | remove <name>")
     if not argv:
         print(usage)
         return 0
@@ -280,7 +300,7 @@ def cli(argv):
         elif cmd == "list":
             for x in items.values():
                 print("%-16s %s@%s" % (x["name"], x["user"], x["host"]))
-        elif cmd in ("check", "terminal", "desktop", "remove") and len(args) == 1:
+        elif cmd in ("check", "screen", "terminal", "desktop", "remove") and len(args) == 1:
             if args[0] not in items:
                 print("No laptop called %r. Saved: %s" % (args[0], ", ".join(items) or "none"))
                 return 1
@@ -289,7 +309,15 @@ def cli(argv):
                 res = check(item)
                 for ok, text in res:
                     print(("  OK   " if ok else "  FAIL ") + text)
-                return 0 if all(ok for ok, _ in res) else 1
+                # Either way of seeing the screen will do: Windows Home has no Remote Desktop.
+                return 0 if len(res) == 4 and res[1][0] and (res[2][0] or res[3][0]) else 1
+            if cmd == "screen":
+                try:
+                    from .screen_window import run
+                except (ImportError, ValueError):
+                    print("This needs GTK 4 for Python. Run ./install.sh in the Daelink folder: it prints the exact command.")
+                    return 1
+                return run(item["name"], item["host"], screen.PORT, lambda: share_key(item))
             if cmd == "terminal":
                 open_terminal(item)
             elif cmd == "desktop":
