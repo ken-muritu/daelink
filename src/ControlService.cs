@@ -12,8 +12,8 @@ using System.Threading;
 namespace Daelink
 {
     /// <summary>
-    /// Optional "full control": a Windows service that runs screen sharing as SYSTEM in whichever session is on the
-    /// screen, so the lock screen, admin prompts and elevated windows can be seen and used too. Turned on from the
+    /// Optional "full control": a Windows service that runs screen sharing as SYSTEM in the session being used (on
+    /// the computer's own screen or over Remote Desktop), so the lock screen, admin prompts and elevated windows can be seen and used too. Turned on from the
     /// sharing icon, with one admin prompt. Runs only from Program Files, with its own copy of the sharing key, so
     /// ordinary programs can change neither.
     /// </summary>
@@ -57,7 +57,7 @@ namespace Daelink
             worker?.Join(8000);
         }
 
-        /// <summary>Keeps one sharing process in the session that is on the screen (it changes on sign-out and user switch).</summary>
+        /// <summary>Keeps one sharing process in the session being used (it changes on sign-out, user switch and Remote Desktop).</summary>
         void Watch()
         {
             Process helper = null;
@@ -66,7 +66,7 @@ namespace Daelink
             {
                 while (!stopping.WaitOne(1000))
                 {
-                    var now = WTSGetActiveConsoleSessionId();
+                    var now = SessionInUse();
                     if (helper != null && (helper.HasExited || now != session)) { End(helper); helper = null; }
                     if (helper == null && now != 0xFFFFFFFF)
                     {
@@ -82,6 +82,30 @@ namespace Daelink
                 }
             }
             finally { if (helper != null) End(helper); }
+        }
+
+        /// <summary>The computer's own screen, unless nobody is signed in there and someone is working over Remote Desktop.
+        /// When they disconnect, it is the computer's own sign-in screen again.</summary>
+        static uint SessionInUse()
+        {
+            var console = WTSGetActiveConsoleSessionId();
+            if (!WTSEnumerateSessions(IntPtr.Zero, 0, 1, out var list, out var count)) return console;
+            try
+            {
+                var size = Marshal.SizeOf(typeof(SessionInfo));
+                var active = Enumerable.Range(0, count)
+                    .Select(i => (SessionInfo)Marshal.PtrToStructure(list + i * size, typeof(SessionInfo)))
+                    .Where(s => s.state == 0 && s.id != 0 && HasUser(s.id)).Select(s => s.id).ToList();
+                return active.Count == 0 || active.Contains(console) ? console : active[0];
+            }
+            finally { WTSFreeMemory(list); }
+        }
+
+        static bool HasUser(uint session)
+        {
+            if (!WTSQuerySessionInformation(IntPtr.Zero, session, 5, out var name, out _)) return false;
+            try { return !string.IsNullOrEmpty(Marshal.PtrToStringUni(name)); }
+            finally { WTSFreeMemory(name); }
         }
 
         static void End(Process p)
@@ -203,6 +227,13 @@ namespace Daelink
         }
         [StructLayout(LayoutKind.Sequential)] struct ProcessInfo { public IntPtr process, thread; public int pid, tid; }
 
+        [StructLayout(LayoutKind.Sequential)] struct SessionInfo { public uint id; public IntPtr station; public int state; }
+
+        [DllImport("wtsapi32.dll", CharSet = CharSet.Unicode, EntryPoint = "WTSEnumerateSessionsW")]
+        static extern bool WTSEnumerateSessions(IntPtr server, int reserved, int version, out IntPtr list, out int count);
+        [DllImport("wtsapi32.dll", CharSet = CharSet.Unicode, EntryPoint = "WTSQuerySessionInformationW")]
+        static extern bool WTSQuerySessionInformation(IntPtr server, uint session, int what, out IntPtr value, out int bytes);
+        [DllImport("wtsapi32.dll")] static extern void WTSFreeMemory(IntPtr memory);
         [DllImport("kernel32.dll")] static extern uint WTSGetActiveConsoleSessionId();
         [DllImport("kernel32.dll")] static extern IntPtr GetCurrentProcess();
         [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
