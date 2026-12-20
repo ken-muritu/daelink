@@ -124,6 +124,9 @@ namespace Daelink
             shareBtn.Click += (s, e) =>
             {
                 System.Diagnostics.Process.Start(Application.ExecutablePath, "--share");
+                // Start with Windows too, so the phone can connect without anyone touching this computer.
+                using (var run = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run"))
+                    run.SetValue("DaelinkShare", "\"" + Application.ExecutablePath + "\" --share");
                 SetStatus("Sharing this screen. Stop it from the second Daelink icon by the clock.");
             };
             body.Controls.AddRange(new Control[] { card, shareBtn, laptopsBox, status, updateButton, moreBtn, tools });

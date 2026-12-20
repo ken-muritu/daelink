@@ -89,20 +89,23 @@ class ShareActivity : Activity() {
             try {
                 s.connect(InetSocketAddress(host, port), 6000)
                 s.tcpNoDelay = true
-                s.getOutputStream().write("DL1 $key\n".toByteArray())
+                s.getOutputStream().write("DL2 $key\n".toByteArray())
                 socket = s
                 val input = DataInputStream(s.getInputStream().buffered())
                 while (true) {
-                    input.readInt(); input.readInt()
-                    val n = input.readInt()
-                    require(n in 0..20_000_000)
-                    val data = ByteArray(n); input.readFully(data)
-                    val image = if (n == 0) null else BitmapFactory.decodeByteArray(data, 0, n)
-                    runOnUiThread {
-                        if (image != null) { screen.show(image); if (!ctrl) status.text = "" }
-                        else status.text = "$name is locked or its screen is elsewhere. Use Control to get in."
+                    val w = input.readInt(); val h = input.readInt(); val count = input.readInt()
+                    require(w in 1..10_000 && h in 1..10_000 && count in 0..4096)
+                    val tiles = List(count) {
+                        val x = input.readInt(); val y = input.readInt(); val n = input.readInt()
+                        require(n in 1..8_000_000)
+                        val data = ByteArray(n); input.readFully(data)
+                        Triple(x, y, BitmapFactory.decodeByteArray(data, 0, n) ?: error("bad tile"))
                     }
-                    send("A")
+                    runOnUiThread {
+                        if (count > 0) { screen.paint(w, h, tiles); if (!ctrl) status.text = "" }
+                        else status.text = "$name is locked or its screen is elsewhere. Use Control to get in."
+                        send("A")
+                    }
                 }
             } catch (e: Exception) {
                 runOnUiThread { if (!isFinishing) status.text = "Not connected to $name. Is screen sharing on there? Go back and try again." }
@@ -142,7 +145,13 @@ class ScreenView(private val host: ShareActivity) : View(host) {
 
     init { isFocusable = true; isFocusableInTouchMode = true }
 
-    fun show(b: Bitmap) { image = b; invalidate() }
+    /** Draws the parts that changed onto the picture kept from earlier frames. */
+    fun paint(w: Int, h: Int, tiles: List<Triple<Int, Int, Bitmap>>) {
+        val kept = image?.takeIf { it.width == w && it.height == h } ?: Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { image = it }
+        val canvas = Canvas(kept)
+        for ((x, y, tile) in tiles) { canvas.drawBitmap(tile, x.toFloat(), y.toFloat(), null); tile.recycle() }
+        invalidate()
+    }
     fun fit() { zoom = 1f; panX = 0f; panY = 0f; invalidate() }
 
     private fun place() {
