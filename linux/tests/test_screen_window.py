@@ -56,9 +56,11 @@ class WindowTests(unittest.TestCase):
             self.assertTrue(ok, pc.input())
             pc.lines.clear()
 
-        x, y = win.picture.get_width() / 2, win.picture.get_height() / 2
-        win.press(1, x, y)
-        win.release(1, x, y)
+        def middle():  # measured each time: the picture still grows a little once the note above it is gone
+            return win.picture.get_width() / 2, win.picture.get_height() / 2
+
+        win.press(1, *middle())
+        win.release(1, *middle())
         sent("M 32767 32767", "D 1", "M 32767 32767", "U 1")
         ctrl = Gdk.ModifierType.CONTROL_MASK
         win.key_pressed(None, Gdk.KEY_Control_L, 37, 0)
@@ -71,9 +73,12 @@ class WindowTests(unittest.TestCase):
         sent("T 104", "T 33")
         win.scroll(None, 0, 1)
         sent("S -120")
-        win.press(3, x, y)
+        win.press(3, *middle())
         win.release_all()
         sent("M 32767 32767", "D 2", "U 2")
+        win.press(2, *middle())
+        win.release(2, *middle())
+        sent("M 32767 32767", "D 3", "M 32767 32767", "U 3")
         pc.frame([])
         self.assertTrue(pump(lambda: win.note.get_visible() and "locked" in win.note.get_label()))
         win.close()
