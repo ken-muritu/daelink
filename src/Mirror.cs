@@ -83,7 +83,7 @@ namespace Daelink
             proc = p;
 
             // scrcpy exits within a few seconds when it cannot connect; wait for its window instead.
-            for (int i = 0; i < 30; i++)
+            for (int i = 0; i < 100; i++) // up to 30 s: Wi-Fi can be slow
             {
                 Thread.Sleep(300);
                 if (p.HasExited)
