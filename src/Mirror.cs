@@ -95,33 +95,36 @@ namespace Daelink
                     return false;
                 }
                 p.Refresh();
-                if (p.MainWindowTitle == settings.Title)
+                if (p.MainWindowTitle == title)
                 {
-                    Wrap(p, p.MainWindowHandle);
                     status("Connected over " + how + ". Close the phone window to stop.");
                     return true;
                 }
             }
-            try { p.Kill(); } catch (InvalidOperationException) { }
-            status("Could not open the screen. The phone window did not appear.");
-            return false;
+            status("Connected; the phone window is opening.");
+            return true;
         }
 
-        /// <summary>Puts scrcpy's screen in a Daelink window; closing either one closes both.</summary>
-        void Wrap(Process p, IntPtr screen)
+        /// <summary>A folder holding Daelink's mark under the file names scrcpy looks for, or null.</summary>
+        static string IconDir()
         {
-            ui.Send(_ =>
+            try
             {
-                var w = PhoneWindow.Around(screen, settings.Title);
-                w.FormClosed += (s, e) => { try { if (!p.HasExited) p.Kill(); } catch (InvalidOperationException) { } };
-                p.Exited += (s, e) => ui.Post(x => { if (!w.IsDisposed) w.Close(); }, null);
-                p.EnableRaisingEvents = true;
-                window = w;
-            }, null);
+                var dir = Path.Combine(Path.GetTempPath(), "daelink-icon");
+                Directory.CreateDirectory(dir);
+                using (var icon = new System.Drawing.Icon(Program.AppIcon, 256, 256))
+                using (var mark = icon.ToBitmap())
+                {
+                    mark.Save(Path.Combine(dir, "scrcpy.png"));
+                    mark.Save(Path.Combine(dir, "disconnected.png"));
+                }
+                return dir;
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is System.Runtime.InteropServices.ExternalException) { return null; }
         }
 
-        /// <summary>The phone window's handle, or zero.</summary>
-        public IntPtr Window { get { var w = window; return IsOpen && w != null && !w.IsDisposed ? w.Handle : IntPtr.Zero; } }
+        /// <summary>The scrcpy window handle, or zero.</summary>
+        public IntPtr Window { get { try { if (!IsOpen) return IntPtr.Zero; proc.Refresh(); return proc.MainWindowHandle; } catch { return IntPtr.Zero; } } }
 
         public void Stop()
         {
