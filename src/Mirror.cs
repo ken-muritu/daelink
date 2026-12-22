@@ -11,7 +11,7 @@ using System.Windows.Forms;
 
 namespace Daelink
 {
-    /// <summary>The phone screen: scrcpy, shown inside a Daelink window.</summary>
+    /// <summary>The phone window: scrcpy's own, so input works natively, under Daelink's name and icon.</summary>
     sealed class Mirror
     {
         public static string ScrcpyPath;
@@ -22,9 +22,6 @@ namespace Daelink
         readonly Settings settings;
         readonly Action<string> status;
         Process proc;
-        PhoneWindow window;
-        // Made on the UI thread; phone work runs on background threads.
-        readonly SynchronizationContext ui = SynchronizationContext.Current;
         string[] lifeSize;
 
         public string Serial { get; private set; }
@@ -54,11 +51,8 @@ namespace Daelink
 
             var args = new List<string> { "--serial=" + serial };
             args.AddRange(Flags);
-            args.Add("--window-title=" + settings.Title);
-            // Opens off the visible desktop without a frame, then moves into Daelink's window.
-            args.Add("--window-borderless");
-            args.Add("--window-x=-30000");
-            args.Add("--window-y=0");
+            var title = settings.Title + " - Daelink";
+            args.Add("--window-title=" + title);
             args.AddRange(LifeSizeArgs(serial));
             if (settings.Sound == "phone") args.Add("--no-audio");
             // Phone screen off while mirroring: cooler, saves battery, nobody reads it over your shoulder.
@@ -73,6 +67,8 @@ namespace Daelink
                 RedirectStandardError = true,
                 WorkingDirectory = Path.GetDirectoryName(ScrcpyPath),
             };
+            var icons = IconDir();
+            if (icons != null) psi.EnvironmentVariables["SCRCPY_ICON_DIR"] = icons;
             var p = new Process { StartInfo = psi };
             DataReceivedEventHandler collect = (s, e) => { if (e.Data != null) lock (log) log.Add(e.Data); };
             p.OutputDataReceived += collect;
@@ -83,7 +79,7 @@ namespace Daelink
             proc = p;
 
             // scrcpy exits within a few seconds when it cannot connect; wait for its window instead.
-            for (int i = 0; i < 100; i++) // up to 30 s: Wi-Fi can be slow
+            for (int i = 0; i < 30; i++)
             {
                 Thread.Sleep(300);
                 if (p.HasExited)
