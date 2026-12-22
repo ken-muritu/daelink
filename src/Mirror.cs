@@ -11,7 +11,7 @@ using System.Windows.Forms;
 
 namespace Daelink
 {
-    /// <summary>The scrcpy window showing the phone.</summary>
+    /// <summary>The phone screen: scrcpy, shown inside a Daelink window.</summary>
     sealed class Mirror
     {
         public static string ScrcpyPath;
@@ -22,6 +22,9 @@ namespace Daelink
         readonly Settings settings;
         readonly Action<string> status;
         Process proc;
+        PhoneWindow window;
+        // Made on the UI thread; phone work runs on background threads.
+        readonly SynchronizationContext ui = SynchronizationContext.Current;
         string[] lifeSize;
 
         public string Serial { get; private set; }
@@ -52,6 +55,10 @@ namespace Daelink
             var args = new List<string> { "--serial=" + serial };
             args.AddRange(Flags);
             args.Add("--window-title=" + settings.Title);
+            // Opens off the visible desktop without a frame, then moves into Daelink's window.
+            args.Add("--window-borderless");
+            args.Add("--window-x=-30000");
+            args.Add("--window-y=0");
             args.AddRange(LifeSizeArgs(serial));
             if (settings.Sound == "phone") args.Add("--no-audio");
             // Phone screen off while mirroring: cooler, saves battery, nobody reads it over your shoulder.
@@ -94,16 +101,31 @@ namespace Daelink
                 p.Refresh();
                 if (p.MainWindowTitle == settings.Title)
                 {
+                    Wrap(p, p.MainWindowHandle);
                     status("Connected over " + how + ". Close the phone window to stop.");
                     return true;
                 }
             }
-            status("Connected; the phone window is opening.");
-            return true;
+            try { p.Kill(); } catch (InvalidOperationException) { }
+            status("Could not open the screen. The phone window did not appear.");
+            return false;
         }
 
-        /// <summary>The scrcpy window handle, or zero.</summary>
-        public IntPtr Window { get { try { if (!IsOpen) return IntPtr.Zero; proc.Refresh(); return proc.MainWindowHandle; } catch { return IntPtr.Zero; } } }
+        /// <summary>Puts scrcpy's screen in a Daelink window; closing either one closes both.</summary>
+        void Wrap(Process p, IntPtr screen)
+        {
+            ui.Send(_ =>
+            {
+                var w = PhoneWindow.Around(screen, settings.Title);
+                w.FormClosed += (s, e) => { try { if (!p.HasExited) p.Kill(); } catch (InvalidOperationException) { } };
+                p.Exited += (s, e) => ui.Post(x => { if (!w.IsDisposed) w.Close(); }, null);
+                p.EnableRaisingEvents = true;
+                window = w;
+            }, null);
+        }
+
+        /// <summary>The phone window's handle, or zero.</summary>
+        public IntPtr Window { get { var w = window; return IsOpen && w != null && !w.IsDisposed ? w.Handle : IntPtr.Zero; } }
 
         public void Stop()
         {
