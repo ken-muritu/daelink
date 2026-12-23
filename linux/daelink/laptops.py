@@ -244,19 +244,55 @@ def open_terminal(item):
         raise RuntimeError("No terminal program found. Install one, e.g. sudo apt install gnome-terminal.")
 
 
-def open_desktop(item):
+DESKTOP_ID = "tech.daelus.Daelink.Desktop"
+
+
+def desktop_args(tool, item, port):
+    """The Remote Desktop command: fills this screen, with a toolbar to leave full screen (also Ctrl+Alt+Enter)."""
+    args = [tool, "/v:%s:%d" % (item["host"], port), "/u:" + item["user"], "/f", "/dynamic-resolution",
+            "/floatbar:sticky:off,default:visible,show:fullscreen", "+clipboard", "/sound", "+auto-reconnect",
+            "/network:auto", "/cert:tofu",  # trust the first certificate, refuse if it later changes
+            "/wm-class:" + DESKTOP_ID, "/t:%s - Daelink" % item["name"]]
+    if "\\" not in item["user"]:
+        args.append("/d:")  # otherwise FreeRDP stops to ask for a domain
+    return args
+
+
+def open_desktop(item, password=None, failed=None):
+    """With a password it starts straight away (sent on stdin, never on the command line).
+    Without one, FreeRDP asks in a terminal. failed(message) is called if it stops at once."""
     port = rdp_port(item["host"]) or 3389
-    target = "%s:%d" % (item["host"], port)
     for tool in ("xfreerdp3", "xfreerdp", "wlfreerdp"):
-        if shutil.which(tool):
-            cmd = [tool, "/v:" + target, "/u:" + item["user"], "/dynamic-resolution", "/cert:ignore", "+clipboard"]
-            if not in_terminal(cmd):  # needs a terminal to ask for the Windows password
+        if not shutil.which(tool):
+            continue
+        cmd = desktop_args(tool, item, port)
+        if password is None:
+            if not in_terminal(cmd):
                 raise RuntimeError("No terminal program found to ask for the Windows password.")
             return
+        proc = subprocess.Popen(cmd + ["/from-stdin:force"], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
+                                stderr=subprocess.DEVNULL, start_new_session=True)
+        try:
+            proc.stdin.write((password + "\n").encode())
+            proc.stdin.close()
+        except OSError:
+            pass  # it already stopped; the watcher reports that
+        if failed:
+            threading.Thread(target=_watch_start, args=(proc, failed), daemon=True).start()
+        return
     if shutil.which("remmina"):
-        subprocess.Popen(["remmina", "-c", "rdp://%s@%s" % (item["user"], target)], start_new_session=True)
+        subprocess.Popen(["remmina", "-c", "rdp://%s@%s:%d" % (item["user"], item["host"], port)], start_new_session=True)
         return
     raise RuntimeError("No Remote Desktop program. Install one: sudo apt install freerdp3-x11")
+
+
+def _watch_start(proc, failed, seconds=20):
+    try:
+        code = proc.wait(timeout=seconds)
+    except subprocess.TimeoutExpired:
+        return  # still running: it connected
+    if code:
+        failed("Remote Desktop did not start (code %d). Check the Windows password (not the PIN) and try again." % code)
 
 
 def setup_link():

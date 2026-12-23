@@ -58,6 +58,8 @@ chmod +x "$dest/daelink" "$dest/install.sh" "$dest/uninstall.sh"
 mkdir -p "$bin" "$data/applications" "$data/icons/hicolor/256x256/apps"
 ln -sfn "$dest/daelink" "$bin/daelink"
 cp "$dest/daelink.png" "$data/icons/hicolor/256x256/apps/tech.daelus.Daelink.png"
+# A full path: some docks (COSMIC) do not find a user icon by name.
+icon="$data/icons/hicolor/256x256/apps/tech.daelus.Daelink.png"
 # Exec uses the desktop-entry quoting rules: wrap in double quotes and escape " ` $ \ with a backslash.
 quoted=$(printf '%s' "$dest/daelink" | sed 's/[\\"`$]/\\&/g')
 cat > "$data/applications/tech.daelus.Daelink.desktop" <<DESKTOP
@@ -67,7 +69,7 @@ Name=Daelink
 GenericName=Phone on your laptop
 Comment=See and control your Android phone, and move files, without the internet
 Exec="$quoted"
-Icon=tech.daelus.Daelink
+Icon=$icon
 Terminal=false
 Categories=Utility;
 Keywords=phone;android;mirror;scrcpy;adb;files;
@@ -79,6 +81,19 @@ Actions=toggle;
 Name=Show or hide the phone
 Exec="$quoted" --toggle
 DESKTOP
+# The Screen and Desktop windows have their own ids, so each needs an entry for the dock to show the icon.
+for window in Screen Desktop; do
+cat > "$data/applications/tech.daelus.Daelink.$window.desktop" <<DESKTOP
+[Desktop Entry]
+Type=Application
+Name=Daelink $window
+Exec="$quoted"
+Icon=$icon
+Terminal=false
+NoDisplay=true
+StartupWMClass=tech.daelus.Daelink.$window
+DESKTOP
+done
 if command -v update-desktop-database >/dev/null 2>&1; then update-desktop-database "$data/applications" >/dev/null 2>&1 || true; fi
 if command -v gtk-update-icon-cache >/dev/null 2>&1; then gtk-update-icon-cache -q -t "$data/icons/hicolor" >/dev/null 2>&1 || true; fi
 # An autostart entry made by an older copy must point at this one.

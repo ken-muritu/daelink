@@ -1,0 +1,39 @@
+import os
+import sys
+import unittest
+from unittest import mock
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+from daelink import laptops  # noqa: E402
+
+ITEM = {"name": "HP", "user": "ken", "host": "100.64.0.2"}
+
+
+class DesktopTests(unittest.TestCase):
+    def test_fills_screen_checks_certificate_and_has_dock_id(self):
+        args = laptops.desktop_args("xfreerdp3", ITEM, 3390)
+        for want in ("/v:100.64.0.2:3390", "/f", "/dynamic-resolution", "/cert:tofu", "/d:",
+                     "/wm-class:tech.daelus.Daelink.Desktop", "+auto-reconnect", "/sound"):
+            self.assertIn(want, args)
+        self.assertNotIn("/cert:ignore", args)
+        self.assertNotIn("/d:", laptops.desktop_args("xfreerdp3", dict(ITEM, user="corp\\ken"), 3389))
+
+    def test_password_goes_on_stdin_not_the_command_line(self):
+        with mock.patch.object(laptops.shutil, "which", return_value="/usr/bin/xfreerdp3"), \
+             mock.patch.object(laptops, "rdp_port", return_value=3390), \
+             mock.patch.object(laptops.subprocess, "Popen") as popen:
+            laptops.open_desktop(ITEM, "s3cret pass")
+        cmd = popen.call_args[0][0]
+        self.assertIn("/from-stdin:force", cmd)
+        self.assertNotIn("s3cret", " ".join(cmd))
+        popen.return_value.stdin.write.assert_called_once_with(b"s3cret pass\n")
+
+    def test_early_failure_is_reported(self):
+        seen = []
+        proc = mock.Mock(**{"wait.return_value": 131})
+        laptops._watch_start(proc, seen.append)
+        self.assertIn("131", seen[0])
+
+
+if __name__ == "__main__":
+    unittest.main()

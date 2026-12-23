@@ -812,7 +812,7 @@ class Panel(Gtk.ApplicationWindow):
                 else:
                     acts = [("Terminal", lambda: self._laptop_do(laptops.open_terminal, item), not (res[2][0] or res[3][0])), remove]
                     if res[2][0]:
-                        acts.insert(0, ("Desktop", lambda: self._laptop_do(laptops.open_desktop, item), not res[3][0]))
+                        acts.insert(0, ("Desktop", lambda: self._desktop_dialog(item), not res[3][0]))
                     if res[3][0]:
                         acts.insert(0, ("Screen", lambda: self._laptop_do(laptops.open_screen, item), True))
                 GLib.idle_add(lambda: (state.set_label(text), fill(row, acts), False)[-1])
@@ -912,6 +912,29 @@ class Panel(Gtk.ApplicationWindow):
             fn(item)
         except (RuntimeError, OSError) as ex:
             self.set_status(str(ex))
+
+    def _desktop_dialog(self, item):
+        """Ask for the Windows password here, so no terminal window is needed. It is not saved."""
+        d, box = self._dialog("Desktop: " + item["name"])
+        box.append(Gtk.Label(label="Windows password for %s (not the PIN)" % item["user"], xalign=0))
+        entry = Gtk.PasswordEntry(show_peek_icon=True)
+        box.append(entry)
+
+        def connect(*_):
+            password = entry.get_text()
+            if not password:
+                return
+            entry.set_text("")
+            d.destroy()
+            self._laptop_do(lambda i: laptops.open_desktop(
+                i, password, lambda text: GLib.idle_add(lambda: (self.set_status(text), False)[-1])), item)
+
+        entry.connect("activate", connect)
+        button = Gtk.Button(label="Connect")
+        button.add_css_class("suggested-action")
+        button.connect("clicked", connect)
+        box.append(button)
+        d.present()
 
     def _dialog(self, title, parent=None):
         d = Gtk.Window(title=title, transient_for=parent or self, modal=True, resizable=False)
