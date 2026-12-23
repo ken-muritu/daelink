@@ -28,6 +28,15 @@ class DesktopTests(unittest.TestCase):
         self.assertNotIn("s3cret", " ".join(cmd))
         popen.return_value.stdin.write.assert_called_once_with(b"s3cret pass\n")
 
+    def test_command_line_asks_in_the_same_terminal(self):
+        with mock.patch.object(laptops.shutil, "which", return_value="/usr/bin/xfreerdp3"), \
+             mock.patch.object(laptops, "rdp_port", return_value=3390), \
+             mock.patch.object(laptops.subprocess, "call") as call, \
+             mock.patch.object(laptops, "in_terminal") as new_window:
+            laptops.open_desktop(ITEM, here=True)
+        self.assertEqual(call.call_args[0][0][0], "xfreerdp3")
+        new_window.assert_not_called()
+
     def test_early_failure_is_reported(self):
         seen = []
         proc = mock.Mock(**{"wait.return_value": 131})

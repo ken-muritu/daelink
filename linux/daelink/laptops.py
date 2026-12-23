@@ -258,14 +258,17 @@ def desktop_args(tool, item, port):
     return args
 
 
-def open_desktop(item, password=None, failed=None):
+def open_desktop(item, password=None, failed=None, here=False):
     """With a password it starts straight away (sent on stdin, never on the command line).
-    Without one, FreeRDP asks in a terminal. failed(message) is called if it stops at once."""
+    Without one, FreeRDP asks in a terminal (here=True: this one). failed(message) is called if it stops at once."""
     port = rdp_port(item["host"]) or 3389
     for tool in ("xfreerdp3", "xfreerdp", "wlfreerdp"):
         if not shutil.which(tool):
             continue
         cmd = desktop_args(tool, item, port)
+        if password is None and here:
+            subprocess.call(cmd)  # typed in the terminal this was run from, errors shown there
+            return
         if password is None:
             if not in_terminal(cmd):
                 raise RuntimeError("No terminal program found to ask for the Windows password.")
@@ -359,7 +362,7 @@ def cli(argv):
             if cmd == "terminal":
                 open_terminal(item)
             elif cmd == "desktop":
-                open_desktop(item)
+                open_desktop(item, here=sys.stdin.isatty())
             else:
                 remove(args[0])
         else:
