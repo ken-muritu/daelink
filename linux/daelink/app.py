@@ -927,12 +927,11 @@ class Panel(Gtk.ApplicationWindow):
             entry.set_text("")
             d.destroy()
             say = lambda text: GLib.idle_add(lambda: (self.set_status(text), False)[-1])  # noqa: E731
-            self.set_status("Connecting to %s..." % item["name"])
+            self.set_status("Connecting to %s... Ctrl+Alt+Enter leaves full screen." % item["name"])
 
             def work():
                 try:
                     laptops.open_desktop(item, password, say)
-                    say("Opening %s. Ctrl+Alt+Enter leaves full screen." % item["name"])
                 except (RuntimeError, OSError) as ex:
                     say(str(ex))
             threading.Thread(target=work, daemon=True).start()
