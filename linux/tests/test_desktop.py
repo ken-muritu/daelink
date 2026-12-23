@@ -51,6 +51,9 @@ class DesktopTests(unittest.TestCase):
         proc.wait.return_value = 12  # closed by the user
         laptops._watch_start(proc, seen.append)
         self.assertEqual(len(seen), 2)
+        proc.wait.return_value = 143
+        laptops._watch_start(proc, seen.append)
+        self.assertIn("certificate", seen[2])
 
 
 if __name__ == "__main__":
