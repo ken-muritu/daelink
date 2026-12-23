@@ -9,6 +9,7 @@ from . import adb, net
 class Phone:
     def __init__(self, mirror, status):
         self.mirror, self.status = mirror, status
+        self.on_unapproved = None  # called when the phone has not allowed this laptop and pairing is needed
 
     # Make sure Wi-Fi control is listening while the cable is in, so unplugging later keeps working.
     def _enable_wifi_control(self, usb):
@@ -87,9 +88,30 @@ class Phone:
             return self.mirror.start("%s:%d" % (settings.phoneAddress, adb.PORT))
         if self._connect_wireless_debugging():
             return True
+        if any(d.wifi and d.state == "unauthorized" for d in adb.devices()):
+            return self._wait_for_allow()
         self.status("Wi-Fi control is off (the phone restarted). Plug in the cable once, or use Connect by QR code."
                     if ips or usb is not None else
                     "The phone was not found on this network. Join its hotspot or the same Wi-Fi, or plug in the cable once.")
+        return False
+
+    def _wait_for_allow(self):
+        """
+        The phone answers but has not allowed this laptop. It should be asking; but Android shows one question at a time
+        and drops all later ones while an old one was never answered ("prompt currently pending, skipping" in its log),
+        so asking again cannot help. Pairing does not need that question.
+        """
+        self.status('Unlock the phone and tap Allow on "Allow USB debugging?"...')
+        for _ in range(8):
+            time.sleep(1)
+            ok = next((d for d in adb.devices() if d.wifi and d.ready), None)
+            if ok is not None:
+                return self.mirror.start(ok.serial)
+        if self.on_unapproved is not None:
+            self.status("The phone did not ask. Pair it once instead: follow the steps in the window that opened.")
+            self.on_unapproved()
+        else:
+            self.status("The phone did not ask. Use Connect by QR code once.")
         return False
 
     @staticmethod

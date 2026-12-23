@@ -10,7 +10,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 
-from daelink import APP_ID, __version__, files_model as fm, mirror as mirror_mod, net, notifier, p256, phone, settings, update  # noqa: E402
+from daelink import APP_ID, __version__, files_model as fm, mirror as mirror_mod, net, notifier, p256, phone, phone_window, settings, update  # noqa: E402
 
 
 class Notifications(unittest.TestCase):
@@ -257,6 +257,130 @@ class Updates(unittest.TestCase):
             self.assertIn('versionName = "%s"' % __version__, f.read())
 
 
+class PhoneConnectProblems(unittest.TestCase):
+    def open_window(self, script):
+        """Runs Mirror.start with a stand-in scrcpy; returns (result, messages, the arguments of each run)."""
+        with tempfile.TemporaryDirectory() as d:
+            fake, runs, said = os.path.join(d, "scrcpy"), os.path.join(d, "runs"), []
+            with open(fake, "w") as f:
+                f.write('#!/bin/sh\necho "$*" >> "%s"\n%s\n' % (runs, script))
+            os.chmod(fake, 0o755)
+            m = mirror_mod.Mirror(settings.Settings(), said.append, lambda: None)
+            with mock.patch.object(mirror_mod, "scrcpy_path", fake), mock.patch.object(mirror_mod.adb, "run"), \
+                    mock.patch.object(mirror_mod.adb, "path", "/usr/bin/adb"), \
+                    mock.patch.object(mirror_mod.adb, "shell", return_value=""), \
+                    mock.patch.object(mirror_mod, "LOG", os.path.join(d, "log")), \
+                    mock.patch.object(mirror_mod.security, "confirm", return_value=True) as confirm:
+                result = m.start("ABC")
+                m.stop()
+            confirm.assert_called_once()
+            with open(runs) as f:
+                return result, said, f.read().splitlines()
+
+    def test_no_sound_output_opens_without_sound(self):
+        ok, said, runs = self.open_window(
+            'case "$*" in *--no-audio*) echo "INFO: Texture: 720x1600"; sleep 5;; '
+            '*) echo "ERROR: Could not open audio device: No default audio device available"; exit 1;; esac')
+        self.assertTrue(ok)
+        self.assertEqual(["--no-audio" in r for r in runs], [False, True])
+        self.assertIn("without sound", said[-1])
+
+    def test_sound_error_just_after_the_picture(self):
+        ok, said, runs = self.open_window(
+            'echo "INFO: Texture: 720x1600"; case "$*" in *--no-audio*) sleep 5;; '
+            '*) sleep 0.5; echo "ERROR: Could not initialize SDL audio: none"; exit 1;; esac')
+        self.assertTrue(ok)
+        self.assertEqual(len(runs), 2)
+        self.assertIn("without sound", said[-1])
+
+    def test_other_errors_are_not_retried(self):
+        ok, said, runs = self.open_window('echo "ERROR: Device disconnected"; exit 1')
+        self.assertFalse(ok)
+        self.assertEqual(len(runs), 1)
+        self.assertIn("Device disconnected", said[-1])
+
+    def test_a_phone_adb_found_by_itself_is_not_on_the_cable(self):
+        found = "adb-R9ABC-005ulJ._adb-tls-connect._tcp"
+        self.assertEqual([phone.adb.Device(s, "device").wifi for s in ("R9ABC", "10.0.0.5:5555", found, found + ".")],
+                         [False, True, True, True])
+        with mock.patch.object(mirror_mod.net, "phone_ips", return_value=[]):
+            self.assertEqual([mirror_mod.how(s) for s in ("R9ABC", "10.0.0.5:5555", found)],
+                             ["the cable", "Wi-Fi (10.0.0.5)", "Wi-Fi"])
+
+    def test_tapping_allow_connects_without_pairing(self):
+        m, answers = mock.Mock(), [[phone.adb.Device("10.0.0.5:5555", s)] for s in ("unauthorized", "unauthorized", "device")]
+        p = phone.Phone(m, lambda _: None)
+        p.on_unapproved = self.fail
+        with mock.patch.object(phone.adb, "devices", side_effect=answers), mock.patch.object(phone.time, "sleep"):
+            p._wait_for_allow()
+        m.start.assert_called_once_with("10.0.0.5:5555")
+
+    def test_phone_window_keeps_its_shape_and_fits(self):
+        self.assertEqual(phone_window.fit(322, 699, 1366, 728), (322, 699))
+        for w, h in (phone_window.fit(305, 904, 1366, 728), phone_window.fit(904, 305, 800, 728)):
+            self.assertTrue(w <= 1366 and h <= 728)
+            self.assertAlmostEqual(max(w, h) / min(w, h), 904 / 305, delta=0.02)
+
+    def test_phone_window_on_a_desktop_that_shrinks_and_never_moves_it(self):
+        """Behaves like COSMIC: a new window is made shorter, and its place is only chosen when it is shown."""
+        class Desk:
+            def __init__(self):
+                self.g, self.log, self.ticks = (522, 115, 322, 444), [], 0
+            def windows(self): return [7]
+            def numbers(self, _w, _name): return [42]
+            def on_screen(self, _w):
+                self.looks = getattr(self, "looks", 0) + 1
+                return self.looks > 3  # scrcpy shows its window a little after making it
+            def usable(self, _w): return 0, 40, 1366, 728
+            def geometry(self, _w):
+                self.ticks += 1
+                if self.ticks == 4:
+                    self.g = (522, 115, 322, 444)  # its own choice arrives late
+                if self.ticks == 30:
+                    self.g = (522, 40, 699, 322)  # the phone is turned
+                return self.g if self.ticks < 60 else None
+            def place(self, _w, _x, _y, w, h): self.g = self.g[:2] + (w, h)
+            def show_again(self, _w): self.log.append("shown"); self.g = (522, 32, 322, 632)  # made shorter once more
+            def free_size(self, _w): self.log.append(self.g)
+        desk = Desk()
+        with mock.patch.object(phone_window, "alive", return_value=True), mock.patch.object(phone_window.time, "sleep"):
+            phone_window.main(42, 322, 699, desk)
+        self.assertEqual(desk.log, ["shown", (522, 32, 322, 699), (522, 40, 699, 322)])
+
+    def test_phone_window_is_named_after_the_model(self):
+        for answers, name in ((("Galaxy A20s", "", "", "samsung", "SM-A207F"), "Galaxy A20s"),
+                              (("null", "Redmi Note 12", "", "Xiaomi", "23021RAAEG"), "Redmi Note 12"),
+                              (("", "", "", "Google", "Pixel 7"), "Google Pixel 7"),
+                              (("", "", "", "motorola", "motorola edge 40"), "motorola edge 40"),
+                              (("", "", "", "", ""), "Phone"), (None, "Phone")):
+            out = "\n".join("=" + a for a in answers).strip() if answers else "error: device offline"
+            with mock.patch.object(mirror_mod.adb, "shell", return_value=out):
+                self.assertEqual(mirror_mod.phone_name("ABC"), name)
+                s = settings.Settings()
+                self.assertEqual(mirror_mod.Mirror(s, None, None).title("ABC"), name)
+                s.title = "My phone"
+                self.assertEqual(mirror_mod.Mirror(s, None, None).title("ABC"), "My phone")
+
+    def test_wifi_says_to_tap_allow(self):
+        for state, word in (("unauthorized", "Pair it once"), ("offline", "not found")):
+            said = []
+            m = mock.Mock()
+            m.settings.phoneId = m.settings.phoneAddress = None
+            with mock.patch.object(phone.adb, "devices", return_value=[phone.adb.Device("10.0.0.5:5555", state)]), \
+                    mock.patch.object(phone.adb, "run", return_value=""), \
+                    mock.patch.object(phone.adb, "connect", return_value=False), \
+                    mock.patch.object(phone.time, "sleep"), \
+                    mock.patch.object(phone.net, "phone_ips", return_value=[]), \
+                    mock.patch.object(phone.net, "tailscale_phone_ips", return_value=["10.0.0.5"]):
+                p, opened = phone.Phone(m, said.append), []
+                p.on_unapproved = lambda: opened.append(1)
+                self.assertFalse(p.connect_wifi())
+            self.assertEqual(len(opened), state == "unauthorized")
+            self.assertEqual(any("tap Allow" in s for s in said), state == "unauthorized")
+            self.assertIn(word, said[-1])
+            m.start.assert_not_called()
+
+
 class PhoneWindowGrouping(unittest.TestCase):
     def test_scrcpy_is_started_as_part_of_daelink(self):
         """The phone window must carry Daelink's app id, or the dock shows it as a separate "scrcpy" app."""
@@ -271,6 +395,7 @@ class PhoneWindowGrouping(unittest.TestCase):
             m = mirror_mod.Mirror(s, lambda _: None, lambda: None)
             with mock.patch.object(mirror_mod, "scrcpy_path", fake), mock.patch.object(mirror_mod.adb, "run"), mock.patch.object(mirror_mod.adb, "path", "/usr/bin/adb"), \
                     mock.patch.object(mirror_mod.adb, "shell", return_value=""), \
+                    mock.patch.object(mirror_mod, "LOG", os.path.join(d, "log")), \
                     mock.patch.object(mirror_mod.time, "sleep"):
                 m.start("ABC123")
                 m.proc.wait(5)
