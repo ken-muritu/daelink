@@ -28,6 +28,21 @@ def how(serial):
     return "the cable (USB tether)" if ip in net.phone_ips(tether_only=True) else "Wi-Fi (" + ip + ")"
 
 
+def phone_name(serial):
+    """What the phone's maker calls it ("Galaxy A20s"), else maker and model number, else "Phone"."""
+    out = adb.shell(serial, "settings get global default_device_name; getprop ro.product.marketname; "
+                            "getprop ro.vendor.oplus.market.name; getprop ro.product.manufacturer; getprop ro.product.model")
+    lines = [l.strip() for l in out.split("\n")]
+    if len(lines) != 5:  # adb gave an error instead
+        return "Phone"
+    *names, maker, model = lines
+    name = next((n for n in names if n and n != "null"), "")
+    if not name:
+        name = model if model.lower().startswith(maker.lower()) else maker[:1].upper() + maker[1:] + " " + model
+    name = "".join(c for c in name if c.isprintable()).strip()
+    return name[:60] or "Phone"
+
+
 class Mirror:
     def __init__(self, settings, status, px_per_mm):
         """px_per_mm() returns the screen's (x, y) window units per millimetre, or None when unknown."""
@@ -57,7 +72,7 @@ class Mirror:
         self.status("Opening the phone screen over " + via + "...")
         self.serial = serial
 
-        args = [scrcpy_path, "--serial=" + serial, *FLAGS, "--window-title=" + self.settings.title,
+        args = [scrcpy_path, "--serial=" + serial, *FLAGS, "--window-title=" + self.title(serial),
                 *self.life_size_args(serial)]
         if self.settings.sound == "phone" or not audio:
             args.append("--no-audio")
@@ -149,6 +164,10 @@ class Mirror:
                 return True
         self.status("Connected; the phone window is opening.")
         return True
+
+    def title(self, serial):
+        """The phone's model, unless the user chose a name of their own in settings.json."""
+        return self.settings.title if self.settings.title != "Phone" else phone_name(serial)
 
     def stop(self):
         p = self.proc

@@ -351,6 +351,19 @@ class PhoneConnectProblems(unittest.TestCase):
         self.assertEqual(desk.log, ["shown", (522, 32, 322, 699), (522, 40, 699, 322)])
         self.assertEqual(desk.shape, (699, 322))
 
+    def test_phone_window_is_named_after_the_model(self):
+        for out, name in (("Galaxy A20s\n\n\nsamsung\nSM-A207F", "Galaxy A20s"),
+                          ("null\nRedmi Note 12\n\nXiaomi\n23021RAAEG", "Redmi Note 12"),
+                          ("null\n\n\nGoogle\nPixel 7", "Google Pixel 7"),
+                          ("\n\n\nmotorola\nmotorola edge 40", "motorola edge 40"),
+                          ("\n\n\n\n", "Phone"), ("error: device offline", "Phone"), ("", "Phone")):
+            with mock.patch.object(mirror_mod.adb, "shell", return_value=out):
+                self.assertEqual(mirror_mod.phone_name("ABC"), name)
+                s = settings.Settings()
+                self.assertEqual(mirror_mod.Mirror(s, None, None).title("ABC"), name)
+                s.title = "My phone"
+                self.assertEqual(mirror_mod.Mirror(s, None, None).title("ABC"), "My phone")
+
     def test_wifi_says_to_tap_allow(self):
         for state, word in (("unauthorized", "Pair it once"), ("offline", "not found")):
             said = []
@@ -385,6 +398,7 @@ class PhoneWindowGrouping(unittest.TestCase):
             m = mirror_mod.Mirror(s, lambda _: None, lambda: None)
             with mock.patch.object(mirror_mod, "scrcpy_path", fake), mock.patch.object(mirror_mod.adb, "run"), mock.patch.object(mirror_mod.adb, "path", "/usr/bin/adb"), \
                     mock.patch.object(mirror_mod.adb, "shell", return_value=""), \
+                    mock.patch.object(mirror_mod, "LOG", os.path.join(d, "log")), \
                     mock.patch.object(mirror_mod.time, "sleep"):
                 m.start("ABC123")
                 m.proc.wait(5)
