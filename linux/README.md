@@ -102,3 +102,8 @@ The setup script is in `linux/daelink/data/setup.ps1` and undoes with `-Undo`.
 **Desktop** asks for the Windows password (not the PIN), does not save it, and fills the screen; Ctrl+Alt+Enter leaves and
 returns. It takes over the session that is open on that laptop, whose own screen then stays locked, so **Screen** shows
 "locked" until someone unlocks it there or you use Desktop again. The laptop's certificate is checked over the paired SSH link.
+
+**The phone window** has the phone's real size and rounded corners, with no title bar, on screens at 100% scale with Xwayland or
+X11; it is made smaller if it would not fit. Move it with Super+drag and close it with your desktop's close-window shortcut or
+from Daelink. On scaled screens it is an ordinary window. If the phone never asks "Allow USB debugging?", an old unanswered
+question is blocking it: Daelink waits 8 seconds and then opens pairing, which does not need that question.

@@ -10,7 +10,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 
-from daelink import APP_ID, __version__, files_model as fm, mirror as mirror_mod, net, notifier, p256, phone, settings, update  # noqa: E402
+from daelink import APP_ID, __version__, files_model as fm, mirror as mirror_mod, net, notifier, p256, phone, phone_window, settings, update  # noqa: E402
 
 
 class Notifications(unittest.TestCase):
@@ -307,17 +307,66 @@ class PhoneConnectProblems(unittest.TestCase):
             self.assertEqual([mirror_mod.how(s) for s in ("R9ABC", "10.0.0.5:5555", found)],
                              ["the cable", "Wi-Fi (10.0.0.5)", "Wi-Fi"])
 
+    def test_tapping_allow_connects_without_pairing(self):
+        m, answers = mock.Mock(), [[phone.adb.Device("10.0.0.5:5555", s)] for s in ("unauthorized", "unauthorized", "device")]
+        p = phone.Phone(m, lambda _: None)
+        p.on_unapproved = self.fail
+        with mock.patch.object(phone.adb, "devices", side_effect=answers), mock.patch.object(phone.time, "sleep"):
+            p._wait_for_allow()
+        m.start.assert_called_once_with("10.0.0.5:5555")
+
+    def test_phone_window_keeps_its_shape_and_fits(self):
+        self.assertEqual(phone_window.fit(322, 699, 1366, 728), (322, 699))
+        for w, h in (phone_window.fit(305, 904, 1366, 728), phone_window.fit(904, 305, 800, 728)):
+            self.assertTrue(w <= 1366 and h <= 728)
+            self.assertAlmostEqual(max(w, h) / min(w, h), 904 / 305, delta=0.02)
+        rows = phone_window.corner_rows(322, 699)
+        self.assertEqual(len(rows), 699)
+        self.assertEqual(rows[0], (rows[-1][0], 0, rows[-1][2], 1))
+        self.assertEqual(rows[350], (0, 350, 322, 1))
+        self.assertTrue(all(x * 2 + w == 322 and w > 0 for x, _y, w, _h in rows))
+
+    def test_phone_window_on_a_desktop_that_shrinks_and_never_moves_it(self):
+        """Behaves like COSMIC: a new window is made shorter, and its place is only chosen when it is shown."""
+        class Desk:
+            def __init__(self):
+                self.g, self.log, self.ticks = (522, 115, 322, 444), [], 0
+            def windows(self): return [7]
+            def numbers(self, _w, _name): return [42]
+            def usable(self): return 0, 40, 1366, 728
+            def geometry(self, _w):
+                self.ticks += 1
+                if self.ticks == 4:
+                    self.g = (522, 115, 322, 444)  # its own choice arrives late
+                if self.ticks == 30:
+                    self.g = (522, 40, 699, 322)  # the phone is turned
+                return self.g if self.ticks < 60 else None
+            def place(self, _w, _x, _y, w, h): self.g = self.g[:2] + (w, h)
+            def show_again(self, _w): self.log.append("shown"); self.g = (522, 32) + self.g[2:]
+            def free_size(self, _w): self.log.append(self.g)
+            def round_corners(self, _w, w, h): self.shape = (w, h)
+        desk = Desk()
+        with mock.patch.object(phone_window, "alive", return_value=True), mock.patch.object(phone_window.time, "sleep"):
+            phone_window.main(42, 322, 699, desk)
+        self.assertEqual(desk.log, ["shown", (522, 32, 322, 699), (522, 40, 699, 322)])
+        self.assertEqual(desk.shape, (699, 322))
+
     def test_wifi_says_to_tap_allow(self):
-        for state, word in (("unauthorized", "tap Allow"), ("offline", "not found")):
+        for state, word in (("unauthorized", "Pair it once"), ("offline", "not found")):
             said = []
             m = mock.Mock()
             m.settings.phoneId = m.settings.phoneAddress = None
             with mock.patch.object(phone.adb, "devices", return_value=[phone.adb.Device("10.0.0.5:5555", state)]), \
                     mock.patch.object(phone.adb, "run", return_value=""), \
                     mock.patch.object(phone.adb, "connect", return_value=False), \
+                    mock.patch.object(phone.time, "sleep"), \
                     mock.patch.object(phone.net, "phone_ips", return_value=[]), \
                     mock.patch.object(phone.net, "tailscale_phone_ips", return_value=["10.0.0.5"]):
-                self.assertFalse(phone.Phone(m, said.append).connect_wifi())
+                p, opened = phone.Phone(m, said.append), []
+                p.on_unapproved = lambda: opened.append(1)
+                self.assertFalse(p.connect_wifi())
+            self.assertEqual(len(opened), state == "unauthorized")
+            self.assertEqual(any("tap Allow" in s for s in said), state == "unauthorized")
             self.assertIn(word, said[-1])
             m.start.assert_not_called()
 

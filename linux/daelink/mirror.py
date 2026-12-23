@@ -2,11 +2,12 @@
 import os
 import re
 import subprocess
+import sys
 import tempfile
 import threading
 import time
 
-from . import APP_ID, adb, net, security
+from . import APP_ID, adb, net, phone_window, security
 
 scrcpy_path = None  # set by the launcher
 # Light settings so the phone stays cooler.
@@ -34,6 +35,7 @@ class Mirror:
         self.proc = None
         self.serial = None
         self.life_size = None
+        self.one_to_one = lambda: False  # True when one window unit is one screen pixel
         self.on_exit = None  # called (from a reader thread) when the phone window closes
 
     @property
@@ -67,6 +69,11 @@ class Mirror:
         # Name the phone window as part of Daelink, so the dock groups it under Daelink's icon
         # instead of showing a separate "scrcpy" app.
         env["SDL_APP_ID"] = APP_ID
+        # Phone-shaped: no title bar, the real size and rounded corners (see phone_window.py).
+        phone_shaped = bool(self.life_size) and self.one_to_one() and phone_window.available()
+        if phone_shaped:
+            args.append("--window-borderless")
+            env["SDL_VIDEO_DRIVER"] = "x11"
         # A pseudo-terminal, not a pipe: scrcpy buffers its log when writing to a pipe, so its lines would
         # only arrive when it exits and Daelink could not tell that the phone's video has started.
         master, slave = os.openpty()
@@ -79,6 +86,12 @@ class Mirror:
             self.status("Could not start scrcpy: " + str(ex))
             return False
         os.close(slave)
+        if phone_shaped:
+            size = [a.split("=")[1] for a in self.life_size]
+            helper = subprocess.Popen([sys.executable, "-m", "daelink.phone_window", str(p.pid), *size],
+                                      cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                                      stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            threading.Thread(target=helper.wait, daemon=True).start()
         log, lock = [], threading.Lock()
 
         def collect():
