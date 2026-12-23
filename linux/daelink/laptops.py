@@ -248,11 +248,15 @@ DESKTOP_ID = "tech.daelus.Daelink.Desktop"
 
 
 def desktop_args(tool, item, port):
-    """The Remote Desktop command: fills this screen, with a toolbar to leave full screen (also Ctrl+Alt+Enter)."""
+    """The Remote Desktop command: the other computer fills this screen with nothing around it (Ctrl+Alt+Enter leaves).
+    A saved "scale" (100-500) makes things the size they are on that computer's own screen."""
     args = [tool, "/v:%s:%d" % (item["host"], port), "/u:" + item["user"], "/f", "/dynamic-resolution",
-            "/floatbar:sticky:off,default:visible,show:fullscreen", "+clipboard", "/sound", "+auto-reconnect",
+            "+fonts", "+wallpaper", "+clipboard", "/sound", "+auto-reconnect",
             "/network:auto", "/cert:tofu",  # trust the first certificate, refuse if it later changes
             "/wm-class:" + DESKTOP_ID, "/t:%s - Daelink" % item["name"]]
+    scale = item.get("scale")
+    if isinstance(scale, int) and 100 <= scale <= 500:
+        args.append("/scale-desktop:%d" % scale)
     if "\\" not in item["user"]:
         args.append("/d:")  # otherwise FreeRDP stops to ask for a domain
     return args

@@ -16,6 +16,9 @@ class DesktopTests(unittest.TestCase):
                      "/wm-class:tech.daelus.Daelink.Desktop", "+auto-reconnect", "/sound"):
             self.assertIn(want, args)
         self.assertNotIn("/cert:ignore", args)
+        self.assertFalse([a for a in args if a.startswith(("/floatbar", "/scale"))])
+        self.assertIn("/scale-desktop:107", laptops.desktop_args("xfreerdp3", dict(ITEM, scale=107), 3390))
+        self.assertNotIn("/scale-desktop:9", laptops.desktop_args("xfreerdp3", dict(ITEM, scale=9), 3390))
         self.assertNotIn("/d:", laptops.desktop_args("xfreerdp3", dict(ITEM, user="corp\\ken"), 3389))
 
     def test_password_goes_on_stdin_not_the_command_line(self):
