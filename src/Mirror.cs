@@ -34,6 +34,7 @@ namespace Daelink
 
         static string How(string serial)
         {
+            if (serial.Contains("._tcp")) return "Wi-Fi";
             if (!serial.Contains(":")) return "the cable";
             var ip = serial.Split(':')[0];
             return Net.PhoneIPs(tetherOnly: true).Contains(ip) ? "the cable (USB tether)" : "Wi-Fi (" + ip + ")";
