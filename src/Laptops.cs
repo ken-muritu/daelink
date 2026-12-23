@@ -183,6 +183,7 @@ namespace Daelink
         {
             if (!HostRe.IsMatch(host ?? "")) throw new ArgumentException("That address does not look right.");
             if (!UserRe.IsMatch(user ?? "")) throw new ArgumentException("Type the Windows user name exactly as it appears on that laptop.");
+            if (IsThisLaptop(host)) throw new ArgumentException("That is the laptop you are on. Use the other laptop's address.");
             var items = Load().Where(x => x.Name != name).ToList();
             items.Add(new Laptop { Name = string.IsNullOrEmpty(name) ? host : name, User = user, Host = host });
             Save(items);

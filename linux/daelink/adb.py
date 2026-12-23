@@ -1,5 +1,6 @@
 """Runs scrcpy's bundled adb so the client and server versions always match."""
 import os
+import socket
 import subprocess
 
 PORT = 5555
@@ -56,6 +57,15 @@ def devices():
 
 def connect(ip):
     return "connected to" in run("connect", "%s:%d" % (ip, PORT))
+
+
+def answers(ip, seconds=1.5):
+    """True when something listens on the phone's debugging port there. A router does not, so it is never tried."""
+    try:
+        with socket.create_connection((ip, PORT), seconds):
+            return True
+    except OSError:
+        return False
 
 
 def shell(serial, command):

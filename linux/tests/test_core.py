@@ -3,6 +3,7 @@ import base64
 import hashlib
 import io
 import os
+import socket
 import sys
 import tempfile
 import unittest
@@ -362,7 +363,8 @@ class PhoneConnectProblems(unittest.TestCase):
                 self.assertEqual(mirror_mod.Mirror(s, None, None).title("ABC"), "My phone")
 
     def test_wifi_says_to_tap_allow(self):
-        for state, word in (("unauthorized", "Pair it once"), ("offline", "not found")):
+        for state, online, word in (("unauthorized", ["10.0.0.5"], "Pair it once"), ("offline", ["10.0.0.5"], "not accepting"),
+                                    ("offline", [], "not found")):
             said = []
             m = mock.Mock()
             m.settings.phoneId = m.settings.phoneAddress = None
@@ -371,7 +373,7 @@ class PhoneConnectProblems(unittest.TestCase):
                     mock.patch.object(phone.adb, "connect", return_value=False), \
                     mock.patch.object(phone.time, "sleep"), \
                     mock.patch.object(phone.net, "phone_ips", return_value=[]), \
-                    mock.patch.object(phone.net, "tailscale_phone_ips", return_value=["10.0.0.5"]):
+                    mock.patch.object(phone.net, "tailscale_phone_ips", return_value=online):
                 p, opened = phone.Phone(m, said.append), []
                 p.on_unapproved = lambda: opened.append(1)
                 self.assertFalse(p.connect_wifi())
@@ -379,6 +381,37 @@ class PhoneConnectProblems(unittest.TestCase):
             self.assertEqual(any("tap Allow" in s for s in said), state == "unauthorized")
             self.assertIn(word, said[-1])
             m.start.assert_not_called()
+
+    def test_gateway_is_used_only_when_it_is_the_phone(self):
+        for port_open, serial, used in ((False, "PHONE1", False), (True, "OTHER", False), (True, "", False), (True, "PHONE1", True)):
+            said, ran = [], []
+            m = mock.Mock()
+            m.settings.phoneId = "PHONE1"
+            with mock.patch.object(phone.adb, "answers", return_value=port_open), \
+                    mock.patch.object(phone.adb, "connect", return_value=True) as connect, \
+                    mock.patch.object(phone.adb, "shell", return_value=serial), \
+                    mock.patch.object(phone.adb, "run", side_effect=lambda *a: ran.append(a) or ""):
+                self.assertEqual(phone.Phone(m, said.append)._connect_gateway("192.168.1.1"), used)
+            self.assertEqual(connect.called, port_open)
+            self.assertEqual(bool(said), port_open)  # a router is never named as the phone
+            self.assertEqual(("disconnect", "192.168.1.1:5555") in ran, port_open and not used)
+
+    def test_linked_phone_is_remembered(self):
+        for keys, known, answer, want in ((["k"], None, "PHONE1\n", "PHONE1"), ([], None, "PHONE1", None),
+                                          (["k"], "OLD", "PHONE1", "OLD"), (["k"], None, "error: device offline", None)):
+            s = settings.Settings()
+            s.phoneKeys, s.phoneId, s.save = keys, known, mock.Mock()
+            with mock.patch.object(mirror_mod.adb, "shell", return_value=answer):
+                mirror_mod.Mirror(s, None, None).remember("10.0.0.5:5555")
+            self.assertEqual(s.phoneId, want)
+
+    def test_answers_needs_a_listening_port(self):
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            with mock.patch.object(phone.adb, "PORT", s.getsockname()[1]):
+                self.assertFalse(phone.adb.answers("127.0.0.1", 0.5))
+                s.listen(1)
+                self.assertTrue(phone.adb.answers("127.0.0.1", 0.5))
 
 
 class PhoneWindowGrouping(unittest.TestCase):

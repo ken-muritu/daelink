@@ -20,7 +20,7 @@ namespace Daelink
         void EnableWifiControl(Device usb)
         {
             Remember(usb);
-            foreach (var ip in Net.PhoneIPs()) if (Adb.Connect(ip)) return;
+            foreach (var ip in Net.PhoneIPs()) if (ConnectGateway(ip)) return;
             // "adb tcpip" restarts the phone's USB stack, which turns USB tethering off and drops the PC's internet.
             // Only do it when adbd is not already listening on the port.
             if (Adb.Shell(usb.Serial, "getprop service.adb.tcp.port").Trim() == Adb.Port.ToString()) return;
@@ -28,7 +28,7 @@ namespace Daelink
             Adb.Run("-s", usb.Serial, "tcpip", Adb.Port.ToString());
             Thread.Sleep(3000);
             Adb.RunWait(30000, "-s", usb.Serial, "wait-for-device");
-            foreach (var ip in Net.PhoneIPs()) Adb.Connect(ip);
+            foreach (var ip in Net.PhoneIPs()) ConnectGateway(ip);
         }
 
         void Remember(Device usb)
@@ -44,6 +44,19 @@ namespace Daelink
         {
             var ident = mirror.Settings.PhoneId;
             return string.IsNullOrEmpty(ident) || Adb.Shell(serial, "getprop ro.serialno").Trim() == ident;
+        }
+
+        // The network's gateway is the phone only on the phone's own hotspot or tether; elsewhere it is a router. So it
+        // counts only when the debugging port answers there and the device is the remembered phone.
+        bool ConnectGateway(string ip)
+        {
+            if (!Adb.Answers(ip)) return false;
+            status("Looking for the phone at " + ip + "...");
+            if (!Adb.Connect(ip)) return false;
+            var target = ip + ":" + Adb.Port;
+            if (IsOurs(target)) return true;
+            Adb.Run("disconnect", target);
+            return false;
         }
 
         // The phone on another network: Tailscale reaches it wherever both are, while port 5555 is open.
@@ -118,12 +131,8 @@ namespace Daelink
         {
             // Drop dead network entries, then try every phone address the laptop can see.
             foreach (var d in Adb.Devices().Where(d => d.Wifi && !d.Ready)) Adb.Run("disconnect", d.Serial);
-            var ips = Net.PhoneIPs();
-            foreach (var ip in ips)
-            {
-                status("Looking for the phone at " + ip + "...");
-                if (Adb.Connect(ip)) return mirror.Start(ip + ":" + Adb.Port);
-            }
+            foreach (var ip in Net.PhoneIPs())
+                if (ConnectGateway(ip)) return mirror.Start(ip + ":" + Adb.Port);
             if (ConnectTailscale()) return true;
             var usb = Adb.Devices().FirstOrDefault(d => !d.Wifi && d.Ready);
             if (usb != null)
@@ -148,8 +157,8 @@ namespace Daelink
                 NeedPairing?.Invoke();
                 return false;
             }
-            status(ips.Count > 0 || usb != null
-                ? "Wi-Fi control is off (the phone restarted). Plug in the cable once, or use Connect by QR code."
+            status(usb != null || Net.TailscalePhoneIPs().Count > 0
+                ? "The phone is online but not accepting connections; a restart turns Wi-Fi control off. Plug in the cable once, or use Connect by QR code."
                 : "The phone was not found. Join its hotspot or the same Wi-Fi, or plug in the cable once.");
             return false;
         }
@@ -171,7 +180,7 @@ namespace Daelink
             Adb.Run("start-server");
             Thread.Sleep(2000);
             Adb.Run("reconnect", "offline");
-            foreach (var ip in Net.PhoneIPs()) Adb.Connect(ip);
+            foreach (var ip in Net.PhoneIPs()) ConnectGateway(ip);
             var d = Adb.Devices();
             bool cable = d.Any(x => !x.Wifi && x.Ready), wifi = d.Any(x => x.Wifi && x.Ready);
             bool allow = d.Any(x => x.State == "unauthorized");

@@ -43,10 +43,21 @@ namespace Daelink
         [DllImport("winmm.dll")]
         static extern int waveOutGetNumDevs();
 
+        // A phone linked by fingerprint is the user's: from then on other devices are not taken for it.
+        void Remember(string serial)
+        {
+            if (!string.IsNullOrEmpty(settings.PhoneId) || settings.NoFingerprint || settings.PhoneKeys == null || settings.PhoneKeys.Count == 0) return;
+            var ident = Adb.Shell(serial, "getprop ro.serialno").Trim();
+            if (!System.Text.RegularExpressions.Regex.IsMatch(ident, "^[A-Za-z0-9._-]+$")) return;
+            settings.PhoneId = ident;
+            try { settings.Save(); } catch { }
+        }
+
         public bool Start(string serial)
         {
             if (IsOpen) { status("The phone window is already open."); return true; }
             if (!Security.Confirm(serial, settings, status)) return false;
+            Remember(serial);
             // Lets the phone app keep Wireless debugging on after a restart, if the user switches that on there.
             // Does nothing when the app is not installed.
             Adb.Run("-s", serial, "shell", "pm", "grant", "tech.daelus.daelink", "android.permission.WRITE_SECURE_SETTINGS");
