@@ -133,7 +133,7 @@ namespace Daelink
             // A phone that has not yet allowed this computer shows up here, not under "Wi-Fi control is off".
             if (Adb.Devices().Any(d => d.Wifi && d.State == "unauthorized"))
             {
-                status("Unlock the phone and tap Allow on \"Allow USB debugging?\", then click Connect by Wi-Fi.");
+                status("Unlock the phone and tap Allow on \"Allow USB debugging?\", then click Connect by Wi-Fi. No prompt on the phone? Click Connect by QR code instead.");
                 return false;
             }
             status(ips.Count > 0 || usb != null
