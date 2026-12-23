@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
+using System.Net.Sockets;
 using System.Threading.Tasks;
 
 namespace Daelink
@@ -60,6 +61,16 @@ namespace Daelink
                 .ToList();
 
         public static bool Connect(string ip) => Run("connect", ip + ":" + Port).Contains("connected to");
+
+        /// <summary>True when something listens on the phone's debugging port there. A router does not, so it is never tried.</summary>
+        public static bool Answers(string ip)
+        {
+            try
+            {
+                using (var c = new TcpClient()) return c.ConnectAsync(ip, Port).Wait(1500) && c.Connected;
+            }
+            catch (Exception ex) when (ex is AggregateException || ex is SocketException) { return false; }
+        }
 
         public static string Shell(string serial, string command) => Run("-s", serial, "shell", command);
 

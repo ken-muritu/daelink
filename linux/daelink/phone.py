@@ -13,8 +13,9 @@ class Phone:
 
     # Make sure Wi-Fi control is listening while the cable is in, so unplugging later keeps working.
     def _enable_wifi_control(self, usb):
+        ident = adb.shell(usb.serial, "getprop ro.serialno").strip()
         for ip in net.phone_ips():
-            if adb.connect(ip):
+            if self._connect_gateway(ip, ident):
                 return
         # "adb tcpip" restarts the phone's USB stack, which turns USB tethering off and drops the laptop's internet.
         # Only do it when adbd is not already listening on the port.
@@ -25,7 +26,24 @@ class Phone:
         time.sleep(3)
         adb.run_wait(30000, "-s", usb.serial, "wait-for-device")
         for ip in net.phone_ips():
-            adb.connect(ip)
+            self._connect_gateway(ip, ident)
+
+    def _connect_gateway(self, ip, ident=None):
+        """
+        The network's gateway is the phone only on the phone's own hotspot or tether; elsewhere it is a router.
+        So it counts only when the debugging port answers there and the device is the remembered phone (or `ident`).
+        """
+        ident = ident or self.mirror.settings.phoneId
+        if not adb.answers(ip):
+            return False
+        self.status("Looking for the phone at " + ip + "...")
+        if not adb.connect(ip):
+            return False
+        target = "%s:%d" % (ip, adb.PORT)
+        if not ident or adb.shell(target, "getprop ro.serialno").strip() == ident:
+            return True
+        adb.run("disconnect", target)
+        return False
 
     def connect_cable(self):
         usb = [d for d in adb.devices() if not d.wifi]
@@ -59,10 +77,8 @@ class Phone:
         for d in adb.devices():
             if d.wifi and not d.ready:
                 adb.run("disconnect", d.serial)
-        ips = net.phone_ips()
-        for ip in ips:
-            self.status("Looking for the phone at " + ip + "...")
-            if adb.connect(ip):
+        for ip in net.phone_ips():
+            if self._connect_gateway(ip):
                 return self.mirror.start("%s:%d" % (ip, adb.PORT))
         usb = next((d for d in adb.devices() if not d.wifi and d.ready), None)
         settings = self.mirror.settings
@@ -90,8 +106,9 @@ class Phone:
             return True
         if any(d.wifi and d.state == "unauthorized" for d in adb.devices()):
             return self._wait_for_allow()
-        self.status("Wi-Fi control is off (the phone restarted). Plug in the cable once, or use Connect by QR code."
-                    if ips or usb is not None else
+        self.status("The phone is online but not accepting connections; a restart turns Wi-Fi control off. "
+                    "Plug in the cable once, or use Connect by QR code."
+                    if usb is not None or net.tailscale_phone_ips() else
                     "The phone was not found on this network. Join its hotspot or the same Wi-Fi, or plug in the cable once.")
         return False
 
@@ -155,7 +172,7 @@ class Phone:
         time.sleep(2)
         adb.run("reconnect", "offline")
         for ip in net.phone_ips():
-            adb.connect(ip)
+            self._connect_gateway(ip)
         if not any(x.wifi and x.ready for x in adb.devices()):
             self._connect_saved()
         d = adb.devices()
