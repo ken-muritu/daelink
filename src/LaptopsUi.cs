@@ -52,7 +52,8 @@ namespace Daelink
         void RenderLaptops()
         {
             foreach (Control c in laptopsBox.Controls.Cast<Control>().ToList()) { laptopsBox.Controls.Remove(c); c.Dispose(); }
-            foreach (var item in Laptops.Load())
+            // A card saved for this laptop itself (before Add refused one) has nothing to connect to, so it is not shown.
+            foreach (var item in Laptops.Load().Where(x => !Laptops.IsThisLaptop(x.Host)))
             {
                 var it = item;
                 Action gone = () => { Laptops.Remove(it.Name); RenderLaptops(); };
@@ -70,8 +71,7 @@ namespace Daelink
                     if (res.Count == 1) text = "\u2717 " + res[0].Item2;
                     else if (!res[1].Item1) text = "\u2717 " + res[1].Item2;
                     else text = res[2].Item1 || res[3].Item1 ? "\u2713 Ready" : "\u2713 Terminal only. To see its screen, click Share this screen in Daelink there.";
-                    if (Laptops.IsThisLaptop(it.Host)) { }
-                    else if (!res[0].Item1) acts.Add(Tuple.Create("Try again", (Action)RenderLaptops, true));
+                    if (!res[0].Item1) acts.Add(Tuple.Create("Try again", (Action)RenderLaptops, true));
                     else if (!res[1].Item1) acts.Add(Tuple.Create("Set up again", (Action)(() => AddLaptopDialog(it)), true));
                     else
                     {
