@@ -1,8 +1,10 @@
 import json
 import os
+import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 import urllib.error
 import urllib.request
 
@@ -50,6 +52,21 @@ class LaptopTests(unittest.TestCase):
             self.assertIn("irm http://127.0.0.1:%d/s" % srv.port, srv.line())
         finally:
             srv.stop()
+
+    def test_login_problem_says_what_happened(self):
+        item = {"name": "x", "user": "u", "host": "100.64.0.9"}
+        done = lambda code, out="", err="": {"return_value": subprocess.CompletedProcess([], code, out, err)}  # noqa: E731
+        for run, want in ((done(0, "ok\n"), None), (done(255, "", "** note\nu@x: Permission denied (publickey).\n"), laptops.REFUSED),
+                          ({"side_effect": subprocess.TimeoutExpired("ssh", 30)}, "longer than 30 seconds"),
+                          (done(255, "", "Connection reset by peer\n"), "Connection reset by peer"), (done(255), "code 255")):
+            with mock.patch.object(laptops.subprocess, "run", **run):
+                said = laptops.login_problem(item)
+                self.assertEqual(laptops.can_login(item), want is None)
+            if want is None or want == laptops.REFUSED:
+                self.assertEqual(said, want)
+            else:
+                self.assertIn(want, said)
+                self.assertNotIn("refused", said)
 
     def test_check_unreachable(self):
         res = laptops.check({"name": "x", "user": "u", "host": "127.0.0.1"})  # nothing on port 22 here

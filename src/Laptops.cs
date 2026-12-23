@@ -73,9 +73,13 @@ namespace Daelink
             return null;
         }
 
-        static string Run(string exe, string args, int timeoutMs, out int exitCode)
+        static string Run(string exe, string args, int timeoutMs, out int exitCode) => Run(exe, args, timeoutMs, out exitCode, out _);
+
+        /// <summary>The output, or null when it did not finish in time or could not start.</summary>
+        static string Run(string exe, string args, int timeoutMs, out int exitCode, out string errors)
         {
             exitCode = -1;
+            errors = "";
             try
             {
                 var psi = new ProcessStartInfo(exe, args)
@@ -88,7 +92,7 @@ namespace Daelink
                     var err = p.StandardError.ReadToEndAsync();
                     var output = p.StandardOutput.ReadToEndAsync();
                     if (!p.WaitForExit(timeoutMs)) { try { p.Kill(); } catch (InvalidOperationException) { } return null; }
-                    err.Wait(1000);
+                    if (err.Wait(1000)) errors = err.Result;
                     exitCode = p.ExitCode;
                     return output.Wait(1000) ? output.Result : null;
                 }
@@ -331,14 +335,23 @@ namespace Daelink
         static string SshArgs(Laptop item, string extra)
             => "-i \"" + KeyPath + "\" -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new -o ServerAliveInterval=30 " + extra + item.User + "@" + item.Host;
 
-        public static bool CanLogin(Laptop item)
+        public const string Refused = "Login refused: run the setup line on that laptop again";
+        const int LoginSeconds = 30;   // a good sign-in took 18 s on busy Wi-Fi
+
+        /// <summary>Null when signing in works, else what happened. Refused only when that laptop really said no.</summary>
+        public static string LoginProblem(Laptop item)
         {
             var ssh = SshExe("ssh.exe");
-            if (ssh == null) return false;
-            int code;
-            var o = Run(ssh, SshArgs(item, "-o BatchMode=yes -o ConnectTimeout=8 ") + " \"echo ok\"", 15000, out code);
-            return code == 0 && o != null && o.Contains("ok");
+            if (ssh == null) return "The OpenSSH Client is not installed (Settings > Apps > Optional features).";
+            var o = Run(ssh, SshArgs(item, "-o BatchMode=yes -o ConnectTimeout=8 ") + " \"echo ok\"", LoginSeconds * 1000, out var code, out var errors);
+            if (o == null) return "Signing in did not finish within " + LoginSeconds + " seconds. The network may be slow: try again.";
+            if (code == 0 && o.Contains("ok")) return null;
+            if (errors.Contains("Permission denied")) return Refused;
+            var said = errors.Split('\n').Select(x => x.Trim()).LastOrDefault(x => x.Length > 0 && !x.StartsWith("**"));
+            return "Could not sign in: " + (said ?? "ssh ended with code " + code);
         }
+
+        public static bool CanLogin(Laptop item) => LoginProblem(item) == null;
 
         static readonly Regex ShareKeyRe = new Regex("^[0-9a-f]{32}$");
 
@@ -348,7 +361,7 @@ namespace Daelink
             var ssh = SshExe("ssh.exe");
             if (ssh == null) throw new InvalidOperationException("The OpenSSH Client is not installed (Settings > Apps > Optional features).");
             int code;
-            var o = Run(ssh, SshArgs(item, "-o BatchMode=yes -o ConnectTimeout=8 ") + " \"cmd /c type %APPDATA%\\Daelink\\share.key\"", 15000, out code);
+            var o = Run(ssh, SshArgs(item, "-o BatchMode=yes -o ConnectTimeout=8 ") + " \"cmd /c type %APPDATA%\\Daelink\\share.key\"", LoginSeconds * 1000, out code);
             var key = (o ?? "").Trim();
             if (code != 0 || !ShareKeyRe.IsMatch(key)) throw new InvalidOperationException("Could not get the sharing key from " + item.Name + ".");
             return key;
@@ -379,8 +392,8 @@ namespace Daelink
                 return o;
             }
             o.Add(Tuple.Create(true, "Reachable over Tailscale"));
-            bool ok = CanLogin(item);
-            o.Add(Tuple.Create(ok, ok ? "Terminal login works" : "Login refused: run the setup line on that laptop again"));
+            var problem = LoginProblem(item);
+            o.Add(Tuple.Create(problem == null, problem ?? "Terminal login works"));
             int p = RdpPort(item.Host);
             o.Add(Tuple.Create(p != 0, p != 0 ? "Remote Desktop ready" : "Remote Desktop is off (Windows Home cannot host it)"));
             bool shares = PortOpen(item.Host, ShareScreen.Port, 2000);
