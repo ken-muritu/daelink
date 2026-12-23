@@ -44,7 +44,7 @@ class LaptopTests(unittest.TestCase):
         try:
             body = urllib.request.urlopen("http://127.0.0.1:%d/s" % srv.port, timeout=5).read().decode()
             self.assertIn(KEY, body)
-            self.assertTrue(srv.fetched.is_set())
+            self.assertTrue(srv.fetched.wait(2))  # set just after the reply is written
             with self.assertRaises(urllib.error.HTTPError):
                 urllib.request.urlopen("http://127.0.0.1:%d/etc/passwd" % srv.port, timeout=5)
             self.assertIn("irm http://127.0.0.1:%d/s" % srv.port, srv.line())

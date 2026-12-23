@@ -43,6 +43,8 @@ and a `daelink` command in `~/.local/bin`.
 
 Optional extras, used when they are there:
 
+- `freerdp3-x11` (FreeRDP): for **Desktop**, another laptop's full desktop. Remmina is used if FreeRDP is missing, with its
+  own window and certificate settings.
 - `wl-clipboard`: on Wayland, lets Daelink copy a code (OTP, M-Pesa) while another window is in front. Without it
   the notification has a **Copy** button instead.
 - `ffmpegthumbnailer`, `totem` or `ffmpeg`: video thumbnails in the Files window. `poppler-utils`: PDF previews.
@@ -96,3 +98,7 @@ type its Windows user name, and paste the one line Daelink shows into PowerShell
 setup script itself over Tailscale and finishes by itself when the key works. Then use **Terminal** or **Desktop** (Remote Desktop) per laptop;
 the card shows which links are up. Key-only SSH, Remote Desktop only from Tailscale addresses. Command line: `daelink laptop add|setup|check|terminal|desktop|list|remove`.
 The setup script is in `linux/daelink/data/setup.ps1` and undoes with `-Undo`.
+
+**Desktop** asks for the Windows password (not the PIN), does not save it, and fills the screen; Ctrl+Alt+Enter leaves and
+returns. It takes over the session that is open on that laptop, whose own screen then stays locked, so **Screen** shows
+"locked" until someone unlocks it there or you use Desktop again. The laptop's certificate is checked over the paired SSH link.
