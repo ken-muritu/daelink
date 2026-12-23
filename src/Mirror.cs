@@ -119,7 +119,8 @@ namespace Daelink
                 .Select(t => t == "null" ? "" : t)
                 .ToList();
             while (v.Count < 5) v.Add("");
-            var model = v[4].StartsWith(v[3], StringComparison.OrdinalIgnoreCase) ? v[4] : (v[3] + " " + v[4]).Trim();
+            var maker = v[3].Length > 0 ? char.ToUpperInvariant(v[3][0]) + v[3].Substring(1) : "";
+            var model = v[4].StartsWith(maker, StringComparison.OrdinalIgnoreCase) && maker.Length > 0 ? v[4] : (maker + " " + v[4]).Trim();
             var name = v.Take(3).FirstOrDefault(t => t.Length > 0) ?? model;
             return name.Length > 0 ? name : "Phone";
         }
