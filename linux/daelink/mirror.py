@@ -2,11 +2,12 @@
 import os
 import re
 import subprocess
+import sys
 import tempfile
 import threading
 import time
 
-from . import APP_ID, adb, net, security
+from . import APP_ID, adb, net, phone_window, security
 
 scrcpy_path = None  # set by the launcher
 # Light settings so the phone stays cooler.
@@ -27,6 +28,22 @@ def how(serial):
     return "the cable (USB tether)" if ip in net.phone_ips(tether_only=True) else "Wi-Fi (" + ip + ")"
 
 
+def phone_name(serial):
+    """What the phone's maker calls it ("Galaxy A20s"), else maker and model number, else "Phone"."""
+    # One "=answer" line each, so an empty answer keeps its place (adb.shell trims blank lines).
+    out = adb.shell(serial, "echo =$(settings get global default_device_name); " + "; ".join(
+        "echo =$(getprop %s)" % p for p in ("ro.product.marketname", "ro.vendor.oplus.market.name",
+                                            "ro.product.manufacturer", "ro.product.model")))
+    found = ["".join(c for c in l[1:] if c.isprintable()).strip() for l in out.split("\n") if l.startswith("=")]
+    if len(found) != 5:  # adb gave an error instead
+        return "Phone"
+    *names, maker, model = ("" if v == "null" else v for v in found)
+    name = next((n for n in names if n), "")
+    if not name:
+        name = model if model.lower().startswith(maker.lower()) else maker[:1].upper() + maker[1:] + " " + model
+    return name.strip()[:60] or "Phone"
+
+
 class Mirror:
     def __init__(self, settings, status, px_per_mm):
         """px_per_mm() returns the screen's (x, y) window units per millimetre, or None when unknown."""
@@ -34,6 +51,7 @@ class Mirror:
         self.proc = None
         self.serial = None
         self.life_size = None
+        self.one_to_one = lambda: False  # True when one window unit is one screen pixel
         self.on_exit = None  # called (from a reader thread) when the phone window closes
 
     @property
@@ -55,7 +73,7 @@ class Mirror:
         self.status("Opening the phone screen over " + via + "...")
         self.serial = serial
 
-        args = [scrcpy_path, "--serial=" + serial, *FLAGS, "--window-title=" + self.settings.title,
+        args = [scrcpy_path, "--serial=" + serial, *FLAGS, "--window-title=" + self.title(serial),
                 *self.life_size_args(serial)]
         if self.settings.sound == "phone" or not audio:
             args.append("--no-audio")
@@ -67,6 +85,10 @@ class Mirror:
         # Name the phone window as part of Daelink, so the dock groups it under Daelink's icon
         # instead of showing a separate "scrcpy" app.
         env["SDL_APP_ID"] = APP_ID
+        # The desktop may give a new window another size; phone_window.py puts the real one back.
+        real_size = bool(self.life_size) and self.one_to_one() and phone_window.available()
+        if real_size:
+            env["SDL_VIDEO_DRIVER"] = "x11"
         # A pseudo-terminal, not a pipe: scrcpy buffers its log when writing to a pipe, so its lines would
         # only arrive when it exits and Daelink could not tell that the phone's video has started.
         master, slave = os.openpty()
@@ -79,6 +101,12 @@ class Mirror:
             self.status("Could not start scrcpy: " + str(ex))
             return False
         os.close(slave)
+        if real_size:
+            size = [a.split("=")[1] for a in self.life_size]
+            helper = subprocess.Popen([sys.executable, "-m", "daelink.phone_window", str(p.pid), *size],
+                                      cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                                      stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            threading.Thread(target=helper.wait, daemon=True).start()
         log, lock = [], threading.Lock()
 
         def collect():
@@ -136,6 +164,10 @@ class Mirror:
                 return True
         self.status("Connected; the phone window is opening.")
         return True
+
+    def title(self, serial):
+        """The phone's model, unless the user chose a name of their own in settings.json."""
+        return self.settings.title if self.settings.title != "Phone" else phone_name(serial)
 
     def stop(self):
         p = self.proc

@@ -173,6 +173,7 @@ class Panel(Gtk.ApplicationWindow):
         self.mirror = Mirror(self.settings, self.set_status, lambda: self.per_mm)
         self.mirror.on_exit = lambda: GLib.idle_add(self._mirror_closed)
         self.phone = Phone(self.mirror, self.set_status)
+        self.phone.on_unapproved = lambda: GLib.idle_add(lambda: (self.pair_dialog(), False)[-1])
         self.per_mm = None
         self.busy = self.quitting = self.connected_once = self.polling = False
         self.last_heat_warn = self.last_battery_warn = 0.0
@@ -422,6 +423,8 @@ class Panel(Gtk.ApplicationWindow):
             mons = display.get_monitors()
             mon = mons.get_item(0) if mons.get_n_items() else None
         self.per_mm = None
+        self.mirror.one_to_one = lambda: (
+            mon is not None and mon.get_scale_factor() == 1 and getattr(mon, "get_scale", lambda: 1)() == 1)
         if mon is not None:
             g, mm_w, mm_h = mon.get_geometry(), mon.get_width_mm(), mon.get_height_mm()
             if mm_w > 0 and mm_h > 0 and g.width > 0 and g.height > 0:
