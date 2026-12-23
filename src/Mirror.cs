@@ -5,6 +5,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Management;
+using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows.Forms;
@@ -38,6 +39,10 @@ namespace Daelink
             return Net.PhoneIPs(tetherOnly: true).Contains(ip) ? "the cable (USB tether)" : "Wi-Fi (" + ip + ")";
         }
 
+        // Playback devices Windows has right now. A Remote Desktop session without sound has none.
+        [DllImport("winmm.dll")]
+        static extern int waveOutGetNumDevs();
+
         public bool Start(string serial)
         {
             if (IsOpen) { status("The phone window is already open."); return true; }
@@ -53,7 +58,10 @@ namespace Daelink
             args.AddRange(Flags);
             args.Add("--window-title=" + settings.Title);
             args.AddRange(LifeSizeArgs(serial));
-            if (settings.Sound == "phone") args.Add("--no-audio");
+            // scrcpy closes again straight away if it cannot open a speaker here.
+            bool noSpeaker = settings.Sound != "phone" && waveOutGetNumDevs() == 0;
+            if (settings.Sound == "phone" || noSpeaker) args.Add("--no-audio");
+            var note = noSpeaker ? " Sound stays on the phone: this computer has no speaker right now." : "";
             // Phone screen off while mirroring: cooler, saves battery, nobody reads it over your shoulder.
             if (!settings.KeepPhoneScreenOn) { args.Add("--turn-screen-off"); args.Add("--stay-awake"); }
 
@@ -94,11 +102,11 @@ namespace Daelink
                 p.Refresh();
                 if (p.MainWindowTitle == settings.Title)
                 {
-                    status("Connected over " + how + ". Close the phone window to stop.");
+                    status("Connected over " + how + ". Close the phone window to stop." + note);
                     return true;
                 }
             }
-            status("Connected; the phone window is opening.");
+            status("Connected; the phone window is opening." + note);
             return true;
         }
 
