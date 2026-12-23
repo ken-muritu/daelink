@@ -33,6 +33,12 @@ class DesktopTests(unittest.TestCase):
         proc = mock.Mock(**{"wait.return_value": 131})
         laptops._watch_start(proc, seen.append)
         self.assertIn("131", seen[0])
+        proc.wait.return_value = 141
+        laptops._watch_start(proc, seen.append)
+        self.assertNotIn("password", seen[1])
+        proc.wait.return_value = 12  # closed by the user
+        laptops._watch_start(proc, seen.append)
+        self.assertEqual(len(seen), 2)
 
 
 if __name__ == "__main__":

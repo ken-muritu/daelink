@@ -291,8 +291,10 @@ def _watch_start(proc, failed, seconds=20):
         code = proc.wait(timeout=seconds)
     except subprocess.TimeoutExpired:
         return  # still running: it connected
-    if code:
-        failed("Remote Desktop did not start (code %d). Check the Windows password (not the PIN) and try again." % code)
+    if code >= 128:  # below that the session ended normally, e.g. the window was closed
+        why = ("Could not reach that computer." if code == 141 else
+               "Check the Windows password (not the PIN) and that the computer is reachable.")
+        failed("Remote Desktop did not start (code %d). %s" % (code, why))
 
 
 def setup_link():
