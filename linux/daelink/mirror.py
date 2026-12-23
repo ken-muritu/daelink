@@ -12,7 +12,8 @@ scrcpy_path = None  # set by the launcher
 # Light settings so the phone stays cooler.
 FLAGS = ["--max-size=1024", "--max-fps=30", "--video-bit-rate=4M"]
 LOG = os.path.join(tempfile.gettempdir(), "daelink-scrcpy.log")
-NO_SPEAKER = "Could not open audio device"  # scrcpy then exits, although the picture would have worked
+# No sound output: scrcpy then exits, although the picture would have worked.
+NO_SPEAKER = re.compile(r"Could not (open audio device|initialize SDL audio)")
 # scrcpy prints one of these once the phone's video is on screen.
 STARTED = re.compile(r"INFO: (Initial texture|Texture): ")
 
@@ -120,7 +121,7 @@ class Mirror:
                         f.write("\n".join(lines) + "\n")
                 except OSError:
                     pass
-                if audio and any(NO_SPEAKER in l for l in lines):
+                if audio and any(NO_SPEAKER.search(l) for l in lines):
                     return self.start(serial, audio=False)
                 err = next((l for l in reversed(lines) if "ERROR" in l), "")
                 self.status(("Could not open the screen. " + err).strip())

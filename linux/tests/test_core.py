@@ -288,7 +288,7 @@ class PhoneConnectProblems(unittest.TestCase):
     def test_sound_error_just_after_the_picture(self):
         ok, said, runs = self.open_window(
             'echo "INFO: Texture: 720x1600"; case "$*" in *--no-audio*) sleep 5;; '
-            '*) sleep 0.5; echo "ERROR: Could not open audio device: none"; exit 1;; esac')
+            '*) sleep 0.5; echo "ERROR: Could not initialize SDL audio: none"; exit 1;; esac')
         self.assertTrue(ok)
         self.assertEqual(len(runs), 2)
         self.assertIn("without sound", said[-1])
