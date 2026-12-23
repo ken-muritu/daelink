@@ -189,9 +189,29 @@ def ssh_args(item, extra=()):
             "-o", "ServerAliveInterval=30", *extra, "%s@%s" % (item["user"], item["host"])]
 
 
+REFUSED = "Login refused: run the setup line on that laptop again"
+LOGIN_SECONDS = 30  # a good sign-in took 18 s on busy Wi-Fi
+
+
+def login_problem(item):
+    """None when signing in works, else what happened. REFUSED only when that laptop really said no."""
+    try:
+        r = subprocess.run(ssh_args(item, ("-o", "BatchMode=yes", "-o", "ConnectTimeout=8")) + ["echo ok"],
+                           capture_output=True, text=True, timeout=LOGIN_SECONDS)
+    except subprocess.TimeoutExpired:
+        return "Signing in took longer than %d seconds. The network may be slow: try again." % LOGIN_SECONDS
+    except OSError as ex:
+        return "Could not start ssh: %s" % ex
+    if r.returncode == 0 and "ok" in r.stdout:
+        return None
+    if "Permission denied" in r.stderr:
+        return REFUSED
+    said = [x.strip() for x in r.stderr.splitlines() if x.strip() and not x.startswith("**")]
+    return "Could not sign in: " + (said[-1] if said else "ssh ended with code %d" % r.returncode)
+
+
 def can_login(item):
-    r = _run(ssh_args(item, ("-o", "BatchMode=yes", "-o", "ConnectTimeout=8")) + ["echo ok"], 15)
-    return bool(r and r.returncode == 0 and "ok" in r.stdout)
+    return login_problem(item) is None
 
 
 def rdp_port(host):
@@ -205,8 +225,8 @@ def check(item):
         out.append((False, "Cannot reach %s. Is it on, online, and signed in to the same Tailscale account?" % item["name"]))
         return out
     out.append((True, "Reachable over Tailscale"))
-    ok = can_login(item)
-    out.append((ok, "Terminal login works" if ok else "Login refused: run the setup line on that laptop again"))
+    problem = login_problem(item)
+    out.append((problem is None, problem or "Terminal login works"))
     p = rdp_port(h)
     out.append((bool(p), "Remote Desktop ready" if p else "Remote Desktop is off (Windows Home cannot host it)"))
     shares = port_open(h, screen.PORT, 2)
@@ -216,7 +236,7 @@ def check(item):
 
 def share_key(item):
     """The other laptop's screen sharing key, read over the paired SSH link so nobody has to copy it."""
-    r = _run(ssh_args(item, ("-o", "BatchMode=yes", "-o", "ConnectTimeout=8")) + ["cmd /c type %APPDATA%\\Daelink\\share.key"], 15)
+    r = _run(ssh_args(item, ("-o", "BatchMode=yes", "-o", "ConnectTimeout=8")) + ["cmd /c type %APPDATA%\\Daelink\\share.key"], LOGIN_SECONDS)
     key = r.stdout.strip() if r and r.returncode == 0 else ""
     if not SHARE_KEY_RE.match(key):
         raise RuntimeError("Could not get the sharing key from %s." % item["name"])

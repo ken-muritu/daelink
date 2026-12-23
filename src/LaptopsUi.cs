@@ -71,7 +71,7 @@ namespace Daelink
                     if (res.Count == 1) text = "\u2717 " + res[0].Item2;
                     else if (!res[1].Item1) text = "\u2717 " + res[1].Item2;
                     else text = res[2].Item1 || res[3].Item1 ? "\u2713 Ready" : "\u2713 Terminal only. To see its screen, click Share this screen in Daelink there.";
-                    if (!res[0].Item1) acts.Add(Tuple.Create("Try again", (Action)RenderLaptops, true));
+                    if (!res[0].Item1 || (!res[1].Item1 && res[1].Item2 != Laptops.Refused)) acts.Add(Tuple.Create("Try again", (Action)RenderLaptops, true));
                     else if (!res[1].Item1) acts.Add(Tuple.Create("Set up again", (Action)(() => AddLaptopDialog(it)), true));
                     else
                     {

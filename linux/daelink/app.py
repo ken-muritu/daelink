@@ -808,7 +808,7 @@ class Panel(Gtk.ApplicationWindow):
                     text = "\u2713 Ready" if res[2][0] or res[3][0] else (
                         "\u2713 Terminal only. To see its screen, click Share this screen in Daelink there.")
                 remove = ("Remove", gone, False)
-                if not res[0][0]:
+                if not res[0][0] or (not res[1][0] and res[1][1] != laptops.REFUSED):
                     acts = [("Try again", self.render_devices, True), remove]
                 elif not res[1][0]:
                     acts = [("Set up again", lambda: self.add_laptop_dialog(self, self.render_devices, item), True), remove]
