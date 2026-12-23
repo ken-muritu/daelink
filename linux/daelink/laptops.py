@@ -3,6 +3,7 @@
 Everything goes over Tailscale (a private link, nothing exposed to the internet) with key-only SSH and Remote Desktop.
 No GTK in this module, so it can be tested and used from the command line (`daelink laptop ...`).
 """
+import base64
 import http.server
 import json
 import os
@@ -247,16 +248,31 @@ def open_terminal(item):
 DESKTOP_ID = "tech.daelus.Daelink.Desktop"
 
 
-def desktop_args(tool, item, port):
-    """The Remote Desktop command: the other computer fills this screen with nothing around it (Ctrl+Alt+Enter leaves).
-    A saved "scale" (100-500) makes things the size they are on that computer's own screen."""
+# Prints the SHA-256 of the certificate Remote Desktop is using right now.
+CERT_SCRIPT = ("$ProgressPreference='SilentlyContinue';"
+               "$t=(Get-CimInstance -Namespace root/cimv2/TerminalServices Win32_TSGeneralSetting).SSLCertificateSHA1Hash;"
+               "$c=Get-ChildItem 'Cert:\\LocalMachine\\Remote Desktop','Cert:\\LocalMachine\\My' | "
+               "Where-Object Thumbprint -eq $t | Select-Object -First 1;"
+               "'cert=' + [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($c.RawData))")
+
+
+def desktop_fingerprint(item):
+    """The other computer's Remote Desktop certificate, read over the paired SSH link, or None. Windows makes a new
+    certificate about twice a year, so remembering the first one would lock the user out."""
+    script = base64.b64encode(CERT_SCRIPT.encode("utf-16-le")).decode()
+    r = _run(ssh_args(item, ("-o", "BatchMode=yes", "-o", "ConnectTimeout=8")) +
+             ["powershell -NoProfile -OutputFormat Text -EncodedCommand " + script], 20)
+    m = re.search(r"cert=((?:[0-9A-F]{2}-){31}[0-9A-F]{2})\b", r.stdout) if r and r.returncode == 0 else None
+    return m.group(1).replace("-", ":").lower() if m else None
+
+
+def desktop_args(tool, item, port, fingerprint=None):
+    """The Remote Desktop command: the other computer fills this screen with nothing around it (Ctrl+Alt+Enter leaves)."""
+    # Only the certificate read over SSH; without that, trust the first one and refuse if it later changes.
+    cert = "/cert:deny,fingerprint:sha256:" + fingerprint if fingerprint else "/cert:tofu"
     args = [tool, "/v:%s:%d" % (item["host"], port), "/u:" + item["user"], "/f", "/dynamic-resolution",
-            "+fonts", "+wallpaper", "+clipboard", "/sound", "+auto-reconnect",
-            "/network:auto", "/cert:tofu",  # trust the first certificate, refuse if it later changes
+            "+fonts", "+wallpaper", "+clipboard", "/sound", "+auto-reconnect", "/network:auto", cert,
             "/wm-class:" + DESKTOP_ID, "/t:%s - Daelink" % item["name"]]
-    scale = item.get("scale")
-    if isinstance(scale, int) and 100 <= scale <= 500:
-        args.append("/scale-desktop:%d" % scale)
     if "\\" not in item["user"]:
         args.append("/d:")  # otherwise FreeRDP stops to ask for a domain
     return args
@@ -264,12 +280,13 @@ def desktop_args(tool, item, port):
 
 def open_desktop(item, password=None, failed=None, here=False):
     """With a password it starts straight away (sent on stdin, never on the command line).
-    Without one, FreeRDP asks in a terminal (here=True: this one). failed(message) is called if it stops at once."""
+    Without one, FreeRDP asks in a terminal (here=True: this one). failed(message) is called if it cannot connect.
+    Takes a few seconds (it asks the other computer for its certificate), so call it off the window's thread."""
     port = rdp_port(item["host"]) or 3389
     for tool in ("xfreerdp3", "xfreerdp", "wlfreerdp"):
         if not shutil.which(tool):
             continue
-        cmd = desktop_args(tool, item, port)
+        cmd = desktop_args(tool, item, port, desktop_fingerprint(item))
         if password is None and here:
             subprocess.call(cmd)  # typed in the terminal this was run from, errors shown there
             return
@@ -284,8 +301,7 @@ def open_desktop(item, password=None, failed=None, here=False):
             proc.stdin.close()
         except OSError:
             pass  # it already stopped; the watcher reports that
-        if failed:
-            threading.Thread(target=_watch_start, args=(proc, failed), daemon=True).start()
+        threading.Thread(target=_watch_desktop, args=(proc, failed), daemon=True).start()
         return
     if shutil.which("remmina"):
         subprocess.Popen(["remmina", "-c", "rdp://%s@%s:%d" % (item["user"], item["host"], port)], start_new_session=True)
@@ -293,16 +309,29 @@ def open_desktop(item, password=None, failed=None, here=False):
     raise RuntimeError("No Remote Desktop program. Install one: sudo apt install freerdp3-x11")
 
 
-def _watch_start(proc, failed, seconds=20):
-    try:
-        code = proc.wait(timeout=seconds)
-    except subprocess.TimeoutExpired:
-        return  # still running: it connected
-    if code >= 128:  # below that the session ended normally, e.g. the window was closed
-        why = ("Could not reach that computer." if code == 141 else
-               "The secure connection was refused. That computer's certificate may have changed." if code == 143 else
-               "Check the Windows password (not the PIN) and that the computer is reachable.")
-        failed("Remote Desktop did not start (code %d). %s" % (code, why))
+def desktop_problem(code):
+    """What a FreeRDP exit code means (client/X11/xfreerdp.h), or None when the session just ended."""
+    if code < 128:
+        return None
+    if code in (132, 134, 154, 159):
+        return "Check the Windows password (not the PIN)."
+    if code == 135:
+        return "Windows locked the account after too many wrong passwords. Wait a while, then try again."
+    if code in (148, 149, 152):
+        return "The Windows password has expired. Change it on that computer first."
+    if code in (139, 140, 141, 147):
+        return "Could not reach that computer."
+    if code == 143:
+        return "The secure connection was refused: its certificate is not the expected one."
+    return "Check that the computer is on and Remote Desktop is allowed there."
+
+
+def _watch_desktop(proc, failed):
+    """Waits for the window to close, so no dead process is left behind, and reports a failed connection."""
+    code = proc.wait()
+    problem = desktop_problem(code)
+    if problem and failed:
+        failed("Remote Desktop could not connect (code %d). %s" % (code, problem))
 
 
 def setup_link():

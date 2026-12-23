@@ -926,8 +926,16 @@ class Panel(Gtk.ApplicationWindow):
                 return
             entry.set_text("")
             d.destroy()
-            self._laptop_do(lambda i: laptops.open_desktop(
-                i, password, lambda text: GLib.idle_add(lambda: (self.set_status(text), False)[-1])), item)
+            say = lambda text: GLib.idle_add(lambda: (self.set_status(text), False)[-1])  # noqa: E731
+            self.set_status("Connecting to %s..." % item["name"])
+
+            def work():
+                try:
+                    laptops.open_desktop(item, password, say)
+                    say("Opening %s. Ctrl+Alt+Enter leaves full screen." % item["name"])
+                except (RuntimeError, OSError) as ex:
+                    say(str(ex))
+            threading.Thread(target=work, daemon=True).start()
 
         entry.connect("activate", connect)
         button = Gtk.Button(label="Connect")
