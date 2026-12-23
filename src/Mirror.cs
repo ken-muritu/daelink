@@ -23,7 +23,6 @@ namespace Daelink
         readonly Settings settings;
         readonly Action<string> status;
         Process proc;
-        string[] lifeSize;
 
         public string Serial { get; private set; }
         public bool IsOpen { get { try { return proc != null && !proc.HasExited; } catch { return false; } } }
@@ -127,11 +126,11 @@ namespace Daelink
 
         /// <summary>
         /// Window size for the phone's real-world size: phone pixels / phone DPI = mm, times the monitor's
-        /// pixels per mm (monitor size from EDID). Empty if either side is unknown; the window stays resizable.
+        /// pixels per mm (monitor size from EDID). Worked out on every open, because a Remote Desktop session
+        /// changes the screen under us. Empty if either side is unknown; the window stays resizable.
         /// </summary>
         string[] LifeSizeArgs(string serial)
         {
-            if (lifeSize != null) return lifeSize;
             try
             {
                 double cmW = 0, cmH = 0;
@@ -145,7 +144,6 @@ namespace Daelink
                     }
                 if (cmW <= 0 || cmH <= 0) return new string[0];
                 var scr = Screen.PrimaryScreen.Bounds;
-                double pxPerMmX = scr.Width / (cmW * 10), pxPerMmY = scr.Height / (cmH * 10);
 
                 var size = Regex.Match(Adb.Shell(serial, "wm size"), @"(\d+)x(\d+)");
                 var dpi = Regex.Match(Adb.Run("-s", serial, "shell", "dumpsys", "display"), @"([\d.]+) x ([\d.]+) dpi");
@@ -153,11 +151,26 @@ namespace Daelink
                 double w = int.Parse(size.Groups[1].Value), h = int.Parse(size.Groups[2].Value);
                 double dx = double.Parse(dpi.Groups[1].Value, CultureInfo.InvariantCulture);
                 double dy = double.Parse(dpi.Groups[2].Value, CultureInfo.InvariantCulture);
-                int W = (int)Math.Round(w / dx * 25.4 * pxPerMmX), H = (int)Math.Round(h / dy * 25.4 * pxPerMmY);
-                if (W > 100 && H > 100) lifeSize = new[] { "--window-width=" + W, "--window-height=" + H };
+                var area = Screen.PrimaryScreen.WorkingArea;
+                var fit = FitWindow(w / dx * 25.4, h / dy * 25.4, scr.Width / (cmW * 10), scr.Height / (cmH * 10),
+                    area.Width - 2 * SystemInformation.FrameBorderSize.Width,
+                    area.Height - SystemInformation.CaptionHeight - 2 * SystemInformation.FrameBorderSize.Height);
+                if (fit.Width > 100 && fit.Height > 100)
+                    return new[] { "--window-width=" + fit.Width, "--window-height=" + fit.Height };
             }
             catch { }
-            return lifeSize ?? new string[0];
+            return new string[0];
+        }
+
+        /// <summary>
+        /// The phone at life size in pixels, shrunk if needed to fit the space. One scale for both directions:
+        /// a screen whose shape differs from the monitor's would otherwise stretch the window and add bars.
+        /// </summary>
+        public static System.Drawing.Size FitWindow(double mmW, double mmH, double pxPerMmX, double pxPerMmY, int maxW, int maxH)
+        {
+            var scale = Math.Min(pxPerMmX, pxPerMmY);
+            scale = Math.Min(scale, Math.Min(maxW / mmW, maxH / mmH));
+            return new System.Drawing.Size((int)Math.Round(mmW * scale), (int)Math.Round(mmH * scale));
         }
     }
 }
