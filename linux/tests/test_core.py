@@ -320,11 +320,6 @@ class PhoneConnectProblems(unittest.TestCase):
         for w, h in (phone_window.fit(305, 904, 1366, 728), phone_window.fit(904, 305, 800, 728)):
             self.assertTrue(w <= 1366 and h <= 728)
             self.assertAlmostEqual(max(w, h) / min(w, h), 904 / 305, delta=0.02)
-        rows = phone_window.corner_rows(322, 699)
-        self.assertEqual(len(rows), 699)
-        self.assertEqual(rows[0], (rows[-1][0], 0, rows[-1][2], 1))
-        self.assertEqual(rows[350], (0, 350, 322, 1))
-        self.assertTrue(all(x * 2 + w == 322 and w > 0 for x, _y, w, _h in rows))
 
     def test_phone_window_on_a_desktop_that_shrinks_and_never_moves_it(self):
         """Behaves like COSMIC: a new window is made shorter, and its place is only chosen when it is shown."""
@@ -333,7 +328,10 @@ class PhoneConnectProblems(unittest.TestCase):
                 self.g, self.log, self.ticks = (522, 115, 322, 444), [], 0
             def windows(self): return [7]
             def numbers(self, _w, _name): return [42]
-            def usable(self): return 0, 40, 1366, 728
+            def on_screen(self, _w):
+                self.looks = getattr(self, "looks", 0) + 1
+                return self.looks > 3  # scrcpy shows its window a little after making it
+            def usable(self, _w): return 0, 40, 1366, 728
             def geometry(self, _w):
                 self.ticks += 1
                 if self.ticks == 4:
@@ -342,14 +340,12 @@ class PhoneConnectProblems(unittest.TestCase):
                     self.g = (522, 40, 699, 322)  # the phone is turned
                 return self.g if self.ticks < 60 else None
             def place(self, _w, _x, _y, w, h): self.g = self.g[:2] + (w, h)
-            def show_again(self, _w): self.log.append("shown"); self.g = (522, 32) + self.g[2:]
+            def show_again(self, _w): self.log.append("shown"); self.g = (522, 32, 322, 632)  # made shorter once more
             def free_size(self, _w): self.log.append(self.g)
-            def round_corners(self, _w, w, h): self.shape = (w, h)
         desk = Desk()
         with mock.patch.object(phone_window, "alive", return_value=True), mock.patch.object(phone_window.time, "sleep"):
             phone_window.main(42, 322, 699, desk)
         self.assertEqual(desk.log, ["shown", (522, 32, 322, 699), (522, 40, 699, 322)])
-        self.assertEqual(desk.shape, (699, 322))
 
     def test_phone_window_is_named_after_the_model(self):
         for answers, name in ((("Galaxy A20s", "", "", "samsung", "SM-A207F"), "Galaxy A20s"),

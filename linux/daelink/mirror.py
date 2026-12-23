@@ -85,10 +85,9 @@ class Mirror:
         # Name the phone window as part of Daelink, so the dock groups it under Daelink's icon
         # instead of showing a separate "scrcpy" app.
         env["SDL_APP_ID"] = APP_ID
-        # Phone-shaped: no title bar, the real size and rounded corners (see phone_window.py).
-        phone_shaped = bool(self.life_size) and self.one_to_one() and phone_window.available()
-        if phone_shaped:
-            args.append("--window-borderless")
+        # The desktop may give a new window another size; phone_window.py puts the real one back.
+        real_size = bool(self.life_size) and self.one_to_one() and phone_window.available()
+        if real_size:
             env["SDL_VIDEO_DRIVER"] = "x11"
         # A pseudo-terminal, not a pipe: scrcpy buffers its log when writing to a pipe, so its lines would
         # only arrive when it exits and Daelink could not tell that the phone's video has started.
@@ -102,7 +101,7 @@ class Mirror:
             self.status("Could not start scrcpy: " + str(ex))
             return False
         os.close(slave)
-        if phone_shaped:
+        if real_size:
             size = [a.split("=")[1] for a in self.life_size]
             helper = subprocess.Popen([sys.executable, "-m", "daelink.phone_window", str(p.pid), *size],
                                       cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
