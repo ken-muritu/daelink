@@ -12,13 +12,16 @@ scrcpy_path = None  # set by the launcher
 # Light settings so the phone stays cooler.
 FLAGS = ["--max-size=1024", "--max-fps=30", "--video-bit-rate=4M"]
 LOG = os.path.join(tempfile.gettempdir(), "daelink-scrcpy.log")
+NO_SPEAKER = "Could not open audio device"  # scrcpy then exits, although the picture would have worked
 # scrcpy prints one of these once the phone's video is on screen.
 STARTED = re.compile(r"INFO: (Initial texture|Texture): ")
 
 
 def how(serial):
-    if ":" not in serial:
+    if not adb.Device(serial, "").wifi:
         return "the cable"
+    if ":" not in serial:
+        return "Wi-Fi"
     ip = serial.split(":")[0]
     return "the cable (USB tether)" if ip in net.phone_ips(tether_only=True) else "Wi-Fi (" + ip + ")"
 
@@ -37,11 +40,12 @@ class Mirror:
         p = self.proc
         return p is not None and p.poll() is None
 
-    def start(self, serial):
+    def start(self, serial, audio=True):
         if self.is_open:
             self.status("The phone window is already open.")
             return True
-        if not security.confirm(serial, self.settings, self.status):
+        # audio=False is the second try of a start that was already confirmed.
+        if audio and not security.confirm(serial, self.settings, self.status):
             return False
         # Lets the phone app keep Wireless debugging on after a restart, if the user switches that on there.
         # Does nothing when the app is not installed.
@@ -52,7 +56,7 @@ class Mirror:
 
         args = [scrcpy_path, "--serial=" + serial, *FLAGS, "--window-title=" + self.settings.title,
                 *self.life_size_args(serial)]
-        if self.settings.sound == "phone":
+        if self.settings.sound == "phone" or not audio:
             args.append("--no-audio")
         # Phone screen off while mirroring: cooler, saves battery, nobody reads it over your shoulder.
         if not self.settings.keepPhoneScreenOn:
@@ -102,6 +106,7 @@ class Mirror:
         self.proc = p
 
         # scrcpy exits within a few seconds when it cannot connect; wait for its video instead.
+        settled = not audio
         for _ in range(30):
             time.sleep(0.3)
             with lock:
@@ -115,11 +120,18 @@ class Mirror:
                         f.write("\n".join(lines) + "\n")
                 except OSError:
                     pass
+                if audio and any(NO_SPEAKER in l for l in lines):
+                    return self.start(serial, audio=False)
                 err = next((l for l in reversed(lines) if "ERROR" in l), "")
                 self.status(("Could not open the screen. " + err).strip())
                 return False
             if any(STARTED.search(l) for l in lines):
-                self.status("Connected over " + via + ". Close the phone window to stop.")
+                if not settled:  # a missing sound output can stop scrcpy just after the picture appears
+                    settled = True
+                    time.sleep(0.7)
+                    continue
+                self.status("Connected over " + via + ("" if audio else ", without sound: this laptop has no sound output") +
+                            ". Close the phone window to stop.")
                 return True
         self.status("Connected; the phone window is opening.")
         return True

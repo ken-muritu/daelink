@@ -12,7 +12,8 @@ class Device:
 
     @property
     def wifi(self):
-        return ":" in self.serial
+        # "10.0.0.5:5555", or the name adb gives a phone it found by itself: "adb-ABC-x1y2z3._adb-tls-connect._tcp".
+        return ":" in self.serial or "._tcp" in self.serial
 
     @property
     def ready(self):

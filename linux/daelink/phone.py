@@ -87,6 +87,9 @@ class Phone:
             return self.mirror.start("%s:%d" % (settings.phoneAddress, adb.PORT))
         if self._connect_wireless_debugging():
             return True
+        if any(d.wifi and d.state == "unauthorized" for d in adb.devices()):
+            self.status('Unlock the phone and tap Allow on "Allow USB debugging?", then click Connect by Wi-Fi.')
+            return False
         self.status("Wi-Fi control is off (the phone restarted). Plug in the cable once, or use Connect by QR code."
                     if ips or usb is not None else
                     "The phone was not found on this network. Join its hotspot or the same Wi-Fi, or plug in the cable once.")

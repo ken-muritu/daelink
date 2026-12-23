@@ -257,6 +257,71 @@ class Updates(unittest.TestCase):
             self.assertIn('versionName = "%s"' % __version__, f.read())
 
 
+class PhoneConnectProblems(unittest.TestCase):
+    def open_window(self, script):
+        """Runs Mirror.start with a stand-in scrcpy; returns (result, messages, the arguments of each run)."""
+        with tempfile.TemporaryDirectory() as d:
+            fake, runs, said = os.path.join(d, "scrcpy"), os.path.join(d, "runs"), []
+            with open(fake, "w") as f:
+                f.write('#!/bin/sh\necho "$*" >> "%s"\n%s\n' % (runs, script))
+            os.chmod(fake, 0o755)
+            m = mirror_mod.Mirror(settings.Settings(), said.append, lambda: None)
+            with mock.patch.object(mirror_mod, "scrcpy_path", fake), mock.patch.object(mirror_mod.adb, "run"), \
+                    mock.patch.object(mirror_mod.adb, "path", "/usr/bin/adb"), \
+                    mock.patch.object(mirror_mod.adb, "shell", return_value=""), \
+                    mock.patch.object(mirror_mod, "LOG", os.path.join(d, "log")), \
+                    mock.patch.object(mirror_mod.security, "confirm", return_value=True) as confirm:
+                result = m.start("ABC")
+                m.stop()
+            confirm.assert_called_once()
+            with open(runs) as f:
+                return result, said, f.read().splitlines()
+
+    def test_no_sound_output_opens_without_sound(self):
+        ok, said, runs = self.open_window(
+            'case "$*" in *--no-audio*) echo "INFO: Texture: 720x1600"; sleep 5;; '
+            '*) echo "ERROR: Could not open audio device: No default audio device available"; exit 1;; esac')
+        self.assertTrue(ok)
+        self.assertEqual(["--no-audio" in r for r in runs], [False, True])
+        self.assertIn("without sound", said[-1])
+
+    def test_sound_error_just_after_the_picture(self):
+        ok, said, runs = self.open_window(
+            'echo "INFO: Texture: 720x1600"; case "$*" in *--no-audio*) sleep 5;; '
+            '*) sleep 0.5; echo "ERROR: Could not open audio device: none"; exit 1;; esac')
+        self.assertTrue(ok)
+        self.assertEqual(len(runs), 2)
+        self.assertIn("without sound", said[-1])
+
+    def test_other_errors_are_not_retried(self):
+        ok, said, runs = self.open_window('echo "ERROR: Device disconnected"; exit 1')
+        self.assertFalse(ok)
+        self.assertEqual(len(runs), 1)
+        self.assertIn("Device disconnected", said[-1])
+
+    def test_a_phone_adb_found_by_itself_is_not_on_the_cable(self):
+        found = "adb-R9ABC-005ulJ._adb-tls-connect._tcp"
+        self.assertEqual([phone.adb.Device(s, "device").wifi for s in ("R9ABC", "10.0.0.5:5555", found, found + ".")],
+                         [False, True, True, True])
+        with mock.patch.object(mirror_mod.net, "phone_ips", return_value=[]):
+            self.assertEqual([mirror_mod.how(s) for s in ("R9ABC", "10.0.0.5:5555", found)],
+                             ["the cable", "Wi-Fi (10.0.0.5)", "Wi-Fi"])
+
+    def test_wifi_says_to_tap_allow(self):
+        for state, word in (("unauthorized", "tap Allow"), ("offline", "not found")):
+            said = []
+            m = mock.Mock()
+            m.settings.phoneId = m.settings.phoneAddress = None
+            with mock.patch.object(phone.adb, "devices", return_value=[phone.adb.Device("10.0.0.5:5555", state)]), \
+                    mock.patch.object(phone.adb, "run", return_value=""), \
+                    mock.patch.object(phone.adb, "connect", return_value=False), \
+                    mock.patch.object(phone.net, "phone_ips", return_value=[]), \
+                    mock.patch.object(phone.net, "tailscale_phone_ips", return_value=["10.0.0.5"]):
+                self.assertFalse(phone.Phone(m, said.append).connect_wifi())
+            self.assertIn(word, said[-1])
+            m.start.assert_not_called()
+
+
 class PhoneWindowGrouping(unittest.TestCase):
     def test_scrcpy_is_started_as_part_of_daelink(self):
         """The phone window must carry Daelink's app id, or the dock shows it as a separate "scrcpy" app."""
