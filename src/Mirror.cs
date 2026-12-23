@@ -11,7 +11,7 @@ using System.Windows.Forms;
 
 namespace Daelink
 {
-    /// <summary>The scrcpy window showing the phone.</summary>
+    /// <summary>The phone window: scrcpy's own, so input works natively, under the phone's name and Daelink's icon.</summary>
     sealed class Mirror
     {
         public static string ScrcpyPath;
@@ -51,7 +51,8 @@ namespace Daelink
 
             var args = new List<string> { "--serial=" + serial };
             args.AddRange(Flags);
-            args.Add("--window-title=" + settings.Title);
+            var title = WindowTitle(settings.Title, Adb.Shell(serial, NameQuery));
+            args.Add("--window-title=" + title);
             args.AddRange(LifeSizeArgs(serial));
             if (settings.Sound == "phone") args.Add("--no-audio");
             // Phone screen off while mirroring: cooler, saves battery, nobody reads it over your shoulder.
@@ -66,6 +67,8 @@ namespace Daelink
                 RedirectStandardError = true,
                 WorkingDirectory = Path.GetDirectoryName(ScrcpyPath),
             };
+            var icons = IconDir();
+            if (icons != null) psi.EnvironmentVariables["SCRCPY_ICON_DIR"] = icons;
             var p = new Process { StartInfo = psi };
             DataReceivedEventHandler collect = (s, e) => { if (e.Data != null) lock (log) log.Add(e.Data); };
             p.OutputDataReceived += collect;
@@ -92,7 +95,7 @@ namespace Daelink
                     return false;
                 }
                 p.Refresh();
-                if (p.MainWindowTitle == settings.Title)
+                if (p.MainWindowTitle == title)
                 {
                     status("Connected over " + how + ". Close the phone window to stop.");
                     return true;
@@ -100,6 +103,42 @@ namespace Daelink
             }
             status("Connected; the phone window is opening.");
             return true;
+        }
+
+        // One "=value" line each, so that an empty answer keeps its place.
+        const string NameQuery = "echo =$(settings get global default_device_name); echo =$(getprop ro.product.marketname); " +
+            "echo =$(getprop ro.vendor.oplus.market.name); echo =$(getprop ro.product.manufacturer); echo =$(getprop ro.product.model)";
+
+        /// <summary>The user's own title if they set one, else the phone's name from the answers to NameQuery.</summary>
+        public static string WindowTitle(string custom, string answers)
+        {
+            if (custom != "Phone") return custom;
+            var v = (answers ?? "").Split('\n')
+                .Where(l => l.StartsWith("=", StringComparison.Ordinal))
+                .Select(l => new string(l.Substring(1).Where(c => !char.IsControl(c) && c != '"' && c != '\\').ToArray()).Trim())
+                .Select(t => t == "null" ? "" : t)
+                .ToList();
+            while (v.Count < 5) v.Add("");
+            var name = v.Take(3).FirstOrDefault(t => t.Length > 0) ?? (v[3] + " " + v[4]).Trim();
+            return name.Length > 0 ? name : "Phone";
+        }
+
+        /// <summary>A folder holding Daelink's mark under the file names scrcpy looks for, or null.</summary>
+        static string IconDir()
+        {
+            try
+            {
+                var dir = Path.Combine(Path.GetTempPath(), "daelink-icon");
+                Directory.CreateDirectory(dir);
+                using (var icon = new System.Drawing.Icon(Program.AppIcon, 256, 256))
+                using (var mark = icon.ToBitmap())
+                {
+                    mark.Save(Path.Combine(dir, "scrcpy.png"));
+                    mark.Save(Path.Combine(dir, "disconnected.png"));
+                }
+                return dir;
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is System.Runtime.InteropServices.ExternalException) { return null; }
         }
 
         /// <summary>The scrcpy window handle, or zero.</summary>
