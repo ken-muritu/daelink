@@ -352,11 +352,12 @@ class PhoneConnectProblems(unittest.TestCase):
         self.assertEqual(desk.shape, (699, 322))
 
     def test_phone_window_is_named_after_the_model(self):
-        for out, name in (("Galaxy A20s\n\n\nsamsung\nSM-A207F", "Galaxy A20s"),
-                          ("null\nRedmi Note 12\n\nXiaomi\n23021RAAEG", "Redmi Note 12"),
-                          ("null\n\n\nGoogle\nPixel 7", "Google Pixel 7"),
-                          ("\n\n\nmotorola\nmotorola edge 40", "motorola edge 40"),
-                          ("\n\n\n\n", "Phone"), ("error: device offline", "Phone"), ("", "Phone")):
+        for answers, name in ((("Galaxy A20s", "", "", "samsung", "SM-A207F"), "Galaxy A20s"),
+                              (("null", "Redmi Note 12", "", "Xiaomi", "23021RAAEG"), "Redmi Note 12"),
+                              (("", "", "", "Google", "Pixel 7"), "Google Pixel 7"),
+                              (("", "", "", "motorola", "motorola edge 40"), "motorola edge 40"),
+                              (("", "", "", "", ""), "Phone"), (None, "Phone")):
+            out = "\n".join("=" + a for a in answers).strip() if answers else "error: device offline"
             with mock.patch.object(mirror_mod.adb, "shell", return_value=out):
                 self.assertEqual(mirror_mod.phone_name("ABC"), name)
                 s = settings.Settings()

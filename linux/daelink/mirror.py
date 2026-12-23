@@ -30,17 +30,18 @@ def how(serial):
 
 def phone_name(serial):
     """What the phone's maker calls it ("Galaxy A20s"), else maker and model number, else "Phone"."""
-    out = adb.shell(serial, "settings get global default_device_name; getprop ro.product.marketname; "
-                            "getprop ro.vendor.oplus.market.name; getprop ro.product.manufacturer; getprop ro.product.model")
-    lines = [l.strip() for l in out.split("\n")]
-    if len(lines) != 5:  # adb gave an error instead
+    # One "=answer" line each, so an empty answer keeps its place (adb.shell trims blank lines).
+    out = adb.shell(serial, "echo =$(settings get global default_device_name); " + "; ".join(
+        "echo =$(getprop %s)" % p for p in ("ro.product.marketname", "ro.vendor.oplus.market.name",
+                                            "ro.product.manufacturer", "ro.product.model")))
+    found = ["".join(c for c in l[1:] if c.isprintable()).strip() for l in out.split("\n") if l.startswith("=")]
+    if len(found) != 5:  # adb gave an error instead
         return "Phone"
-    *names, maker, model = lines
-    name = next((n for n in names if n and n != "null"), "")
+    *names, maker, model = ("" if v == "null" else v for v in found)
+    name = next((n for n in names if n), "")
     if not name:
         name = model if model.lower().startswith(maker.lower()) else maker[:1].upper() + maker[1:] + " " + model
-    name = "".join(c for c in name if c.isprintable()).strip()
-    return name[:60] or "Phone"
+    return name.strip()[:60] or "Phone"
 
 
 class Mirror:
