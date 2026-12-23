@@ -10,7 +10,7 @@ namespace Daelink
     {
         public string Serial;
         public string State;
-        public bool Wifi => Serial.Contains(":");
+        public bool Wifi => Serial.Contains(":") || Serial.Contains("._tcp"); // the latter is wireless debugging by name
         public bool Ready => State == "device";
     }
 

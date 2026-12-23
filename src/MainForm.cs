@@ -51,6 +51,7 @@ namespace Daelink
         {
             mirror = new Mirror(settings, SetStatus);
             phone = new Phone(mirror, SetStatus);
+            phone.NeedPairing = () => BeginInvoke(new Action(PairDialog));
 
             Text = "Daelink";
             Icon = Program.AppIcon;

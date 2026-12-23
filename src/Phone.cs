@@ -83,6 +83,9 @@ namespace Daelink
             return target;
         }
 
+        /// <summary>Opens the pairing window; set by the panel.</summary>
+        public Action NeedPairing;
+
         public bool ConnectCable()
         {
             var usb = Adb.Devices().Where(d => !d.Wifi).ToList();
@@ -130,6 +133,21 @@ namespace Daelink
                 if (net != null) return mirror.Start(net.Serial);
             }
             if (ConnectWirelessDebugging()) return true;
+            // A phone that has not yet allowed this computer shows up here, not under "Wi-Fi control is off".
+            if (Adb.Devices().Any(d => d.Wifi && d.State == "unauthorized"))
+            {
+                status("Unlock the phone and tap Allow on \"Allow USB debugging?\".");
+                for (var i = 0; i < 8; i++)
+                {
+                    Thread.Sleep(1000);
+                    var allowed = Adb.Devices().FirstOrDefault(d => d.Wifi && d.Ready);
+                    if (allowed != null) return mirror.Start(allowed.Serial);
+                }
+                // An unanswered prompt can block every later one, so go to pairing, which does not need it.
+                status("No Allow on the phone. Pair with the QR code or a pairing code instead.");
+                NeedPairing?.Invoke();
+                return false;
+            }
             status(ips.Count > 0 || usb != null
                 ? "Wi-Fi control is off (the phone restarted). Plug in the cable once, or use Connect by QR code."
                 : "The phone was not found. Join its hotspot or the same Wi-Fi, or plug in the cable once.");
