@@ -49,6 +49,21 @@ namespace Daelink
             foreach (Button b in row.Controls.OfType<Button>().Zip(acts, (b, a) => a.Item3 ? b : null).Where(b => b != null)) Brand.Primary(b);
         }
 
+        /// <summary>Where Desktop plays sound, and whether it sends this laptop's microphone. Used the next time it opens.</summary>
+        static void AddDesktopOptions(FlowLayoutPanel row, Laptop item)
+        {
+            var sound = new Button { Size = new Size(144, 34), Margin = new Padding(0, 6, 6, 0) };
+            var mic = new Button { Size = new Size(94, 34), Margin = new Padding(0, 6, 0, 0) };
+            Action show = () => { sound.Text = "Sound: " + Laptops.SoundLabel(item); mic.Text = "Mic: " + (item.Mic ? "On" : "Off"); };
+            sound.Click += (s, e) => { Laptops.NextSound(item); show(); };
+            mic.Click += (s, e) => { Laptops.ToggleMic(item); show(); };
+            show();
+            row.SetFlowBreak(row.Controls[row.Controls.Count - 1], true);
+            row.Controls.Add(sound);
+            row.Controls.Add(mic);
+            Brand.Apply(row);
+        }
+
         void RenderLaptops()
         {
             foreach (Control c in laptopsBox.Controls.Cast<Control>().ToList()) { laptopsBox.Controls.Remove(c); c.Dispose(); }
@@ -83,6 +98,7 @@ namespace Daelink
                     acts.Add(Tuple.Create("Remove", gone, false));
                     st.Text = text;
                     FillActions(rw, acts);
+                    if (res.Count > 2 && res[1].Item1 && res[2].Item1) AddDesktopOptions(rw, it);
                     Fit();
                 })));
             }

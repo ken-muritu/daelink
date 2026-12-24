@@ -93,9 +93,26 @@ def add(name, user, host, file=None):
         raise ValueError("That address does not look right.")
     if not USER_RE.match(user or ""):
         raise ValueError("Type the Windows user name exactly as it appears on that laptop.")
+    old = next((x for x in load(file) if x["name"] == name), {})
     items = [x for x in load(file) if x["name"] != name]
-    items.append({"name": name or host, "user": user, "host": host})
+    items.append({**old, "name": name or host, "user": user, "host": host})  # setting up again keeps the choices
     save(items, file)
+
+
+SOUND = {"auto": "Auto", "here": "This laptop", "there": "That laptop"}  # where Desktop plays sound
+
+
+def sound_of(item):
+    return item.get("sound") if item.get("sound") in SOUND else "auto"
+
+
+def next_sound(item):
+    keys = list(SOUND)
+    return keys[(keys.index(sound_of(item)) + 1) % len(keys)]
+
+
+def set_option(name, key, value, file=None):
+    save([{**x, key: value} if x["name"] == name else x for x in load(file)], file)
 
 
 def remove(name, file=None):
@@ -295,8 +312,10 @@ def desktop_facts(item):
 
 def desktop_args(tool, item, port, fingerprint=None, headset=False):
     """The Remote Desktop command: the other computer fills this screen with nothing around it (Ctrl+Alt+Enter leaves)."""
-    # Sound follows a headset connected to that computer; otherwise it comes here.
-    sound = "/audio-mode:1" if headset else "/sound"
+    # On Auto, sound follows a headset connected to that computer; otherwise it comes here.
+    choice = sound_of(item)
+    there = choice == "there" or (choice == "auto" and headset)
+    sound = "/audio-mode:1" if there else "/sound"
     # Only the certificate read over SSH; without that, trust the first one and refuse if it later changes.
     cert = "/cert:deny,fingerprint:sha256:" + fingerprint if fingerprint else "/cert:tofu"
     args = [tool, "/v:%s:%d" % (item["host"], port), "/u:" + item["user"], "/f", "/dynamic-resolution",
@@ -304,6 +323,8 @@ def desktop_args(tool, item, port, fingerprint=None, headset=False):
             "/wm-class:" + DESKTOP_ID, "/t:%s - Daelink" % item["name"]]
     if "\\" not in item["user"]:
         args.append("/d:")  # otherwise FreeRDP stops to ask for a domain
+    if item.get("mic") is True and not there:  # with sound there, that computer uses its own microphone
+        args.append("/microphone")
     return args
 
 

@@ -21,6 +21,8 @@ namespace Daelink
         [DataMember(Name = "name")] public string Name;
         [DataMember(Name = "user")] public string User;
         [DataMember(Name = "host")] public string Host;
+        [DataMember(Name = "sound", EmitDefaultValue = false)] public string Sound;   // Desktop sound: auto (or null), here, there
+        [DataMember(Name = "mic", EmitDefaultValue = false)] public bool Mic;
     }
 
     sealed class Peer
@@ -188,8 +190,31 @@ namespace Daelink
             if (!HostRe.IsMatch(host ?? "")) throw new ArgumentException("That address does not look right.");
             if (!UserRe.IsMatch(user ?? "")) throw new ArgumentException("Type the Windows user name exactly as it appears on that laptop.");
             if (IsThisLaptop(host)) throw new ArgumentException("That is the laptop you are on. Use the other laptop's address.");
+            var old = Load().FirstOrDefault(x => x.Name == name);   // setting up again keeps the choices
             var items = Load().Where(x => x.Name != name).ToList();
-            items.Add(new Laptop { Name = string.IsNullOrEmpty(name) ? host : name, User = user, Host = host });
+            items.Add(new Laptop { Name = string.IsNullOrEmpty(name) ? host : name, User = user, Host = host, Sound = old?.Sound, Mic = old?.Mic ?? false });
+            Save(items);
+        }
+
+        public static string SoundLabel(Laptop item) => item.Sound == "here" ? "This laptop" : item.Sound == "there" ? "That laptop" : "Auto";
+
+        /// <summary>Auto, then This laptop, then That laptop, and round again.</summary>
+        public static void NextSound(Laptop item)
+        {
+            item.Sound = item.Sound == "here" ? "there" : item.Sound == "there" ? null : "here";
+            Change(item.Name, x => x.Sound = item.Sound);
+        }
+
+        public static void ToggleMic(Laptop item)
+        {
+            item.Mic = !item.Mic;
+            Change(item.Name, x => x.Mic = item.Mic);
+        }
+
+        static void Change(string name, Action<Laptop> change)
+        {
+            var items = Load();
+            foreach (var x in items.Where(x => x.Name == name)) change(x);
             Save(items);
         }
 
@@ -408,6 +433,16 @@ namespace Daelink
             Process.Start(new ProcessStartInfo(ssh, SshArgs(item, "")) { UseShellExecute = true });
         }
 
+        /// <summary>The Remote Desktop file. audiomode 1 plays on the other computer, 0 brings sound here.</summary>
+        static string RdpFile(Laptop item, int port, bool headset)
+        {
+            bool auto = item.Sound != "here" && item.Sound != "there";
+            bool there = item.Sound == "there" || (auto && headset);
+            // With sound there, that computer uses its own microphone.
+            return "full address:s:" + item.Host + ":" + port + "\r\nusername:s:" + item.User + "\r\nprompt for credentials:i:1\r\n"
+                + "audiomode:i:" + (there ? 1 : 0) + "\r\naudiocapturemode:i:" + (item.Mic && !there ? 1 : 0) + "\r\n";
+        }
+
         const string HeadsetScript = "$ProgressPreference='SilentlyContinue';"
             + @"$a=Get-ChildItem 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Render' | "
             + "Where-Object { (Get-ItemProperty $_.PSPath).DeviceState -eq 1 -and "
@@ -429,9 +464,8 @@ namespace Daelink
             int port = RdpPort(item.Host);
             if (port == 0) port = 3389;
             var rdp = Path.Combine(Path.GetTempPath(), "daelink-" + Regex.Replace(item.Name, @"[^A-Za-z0-9\-]", "_") + ".rdp");
-            // audiomode 1 plays on the other computer, so sound follows a headset connected there; 0 brings it here.
-            int audio = HasHeadset(item) ? 1 : 0;
-            File.WriteAllText(rdp, "full address:s:" + item.Host + ":" + port + "\r\nusername:s:" + item.User + "\r\nprompt for credentials:i:1\r\naudiomode:i:" + audio + "\r\n");
+            bool auto = item.Sound != "here" && item.Sound != "there";
+            File.WriteAllText(rdp, RdpFile(item, port, auto && HasHeadset(item)));
             Process.Start(new ProcessStartInfo(rdp) { UseShellExecute = true });
         }
 

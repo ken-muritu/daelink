@@ -818,7 +818,9 @@ class Panel(Gtk.ApplicationWindow):
                         acts.insert(0, ("Desktop", lambda: self._desktop_dialog(item), not res[3][0]))
                     if res[3][0]:
                         acts.insert(0, ("Screen", lambda: self._laptop_do(laptops.open_screen, item), True))
-                GLib.idle_add(lambda: (state.set_label(text), fill(row, acts), False)[-1])
+                options = bool(res[0][0] and len(res) > 2 and res[1][0] and res[2][0])
+                GLib.idle_add(lambda: (state.set_label(text), fill(row, acts),
+                                       options and row.get_parent().append(self._desktop_options(item)), False)[-1])
             state, row = card(item["name"], "Checking...", [("Remove", gone, False)])
             threading.Thread(target=probe, args=(item, state, row), daemon=True).start()
         self._vm_card(card)
@@ -909,6 +911,27 @@ class Panel(Gtk.ApplicationWindow):
     def _link_setup(self):
         if not laptops.setup_link():
             self.set_status("No terminal program found. Install Tailscale from tailscale.com/download, then run: sudo tailscale up")
+
+    def _desktop_options(self, item):
+        """Where Desktop plays sound, and whether it sends this laptop's microphone. Used the next time it opens."""
+        row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6, homogeneous=True)
+        sound, mic = Gtk.Button(), Gtk.Button()
+
+        def show():
+            sound.set_label("Sound: " + laptops.SOUND[laptops.sound_of(item)])
+            mic.set_label("Mic: " + ("On" if item.get("mic") is True else "Off"))
+
+        def change(key, value):
+            item[key] = value
+            laptops.set_option(item["name"], key, value)
+            show()
+
+        sound.connect("clicked", lambda _b: change("sound", laptops.next_sound(item)))
+        mic.connect("clicked", lambda _b: change("mic", item.get("mic") is not True))
+        show()
+        row.append(sound)
+        row.append(mic)
+        return row
 
     def _laptop_do(self, fn, item):
         try:
