@@ -268,30 +268,39 @@ def open_terminal(item):
 DESKTOP_ID = "tech.daelus.Daelink.Desktop"
 
 
-# Prints the SHA-256 of the certificate Remote Desktop is using right now.
-CERT_SCRIPT = ("$ProgressPreference='SilentlyContinue';"
+# Prints whether a Bluetooth headset or speaker is connected there, then the SHA-256 of the certificate Remote
+# Desktop is using right now.
+DESKTOP_SCRIPT = ("$ProgressPreference='SilentlyContinue';"
+               "$a=Get-ChildItem 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\MMDevices\\Audio\\Render' | "
+               "Where-Object { (Get-ItemProperty $_.PSPath).DeviceState -eq 1 -and "
+               "(Get-ItemProperty ($_.PSPath + '\\Properties')).'{a45c254e-df1c-4efd-8020-67d146a850e0},24' -like 'BTH*' };"
+               "'bluetooth=' + [int][bool]$a;"
                "$t=(Get-CimInstance -Namespace root/cimv2/TerminalServices Win32_TSGeneralSetting).SSLCertificateSHA1Hash;"
                "$c=Get-ChildItem 'Cert:\\LocalMachine\\Remote Desktop','Cert:\\LocalMachine\\My' | "
                "Where-Object Thumbprint -eq $t | Select-Object -First 1;"
                "'cert=' + [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($c.RawData))")
 
 
-def desktop_fingerprint(item):
-    """The other computer's Remote Desktop certificate, read over the paired SSH link, or None. Windows makes a new
-    certificate about twice a year, so remembering the first one would lock the user out."""
-    script = base64.b64encode(CERT_SCRIPT.encode("utf-16-le")).decode()
+def desktop_facts(item):
+    """(certificate, headset): the other computer's Remote Desktop certificate or None, and whether it has a Bluetooth
+    headset or speaker connected. Read over the paired SSH link. Windows makes a new certificate about twice a year, so
+    remembering the first one would lock the user out."""
+    script = base64.b64encode(DESKTOP_SCRIPT.encode("utf-16-le")).decode()
     r = _run(ssh_args(item, ("-o", "BatchMode=yes", "-o", "ConnectTimeout=8")) +
              ["powershell -NoProfile -OutputFormat Text -EncodedCommand " + script], 20)
     m = re.search(r"cert=((?:[0-9A-F]{2}-){31}[0-9A-F]{2})\b", r.stdout) if r and r.returncode == 0 else None
-    return m.group(1).replace("-", ":").lower() if m else None
+    headset = bool(r and re.search(r"^bluetooth=1\s*$", r.stdout, re.M))
+    return (m.group(1).replace("-", ":").lower() if m else None), headset
 
 
-def desktop_args(tool, item, port, fingerprint=None):
+def desktop_args(tool, item, port, fingerprint=None, headset=False):
     """The Remote Desktop command: the other computer fills this screen with nothing around it (Ctrl+Alt+Enter leaves)."""
+    # Sound follows a headset connected to that computer; otherwise it comes here.
+    sound = "/audio-mode:1" if headset else "/sound"
     # Only the certificate read over SSH; without that, trust the first one and refuse if it later changes.
     cert = "/cert:deny,fingerprint:sha256:" + fingerprint if fingerprint else "/cert:tofu"
     args = [tool, "/v:%s:%d" % (item["host"], port), "/u:" + item["user"], "/f", "/dynamic-resolution",
-            "+fonts", "+wallpaper", "+clipboard", "/sound", "+auto-reconnect", "/network:auto", cert,
+            "+fonts", "+wallpaper", "+clipboard", sound, "+auto-reconnect", "/network:auto", cert,
             "/wm-class:" + DESKTOP_ID, "/t:%s - Daelink" % item["name"]]
     if "\\" not in item["user"]:
         args.append("/d:")  # otherwise FreeRDP stops to ask for a domain
@@ -306,7 +315,7 @@ def open_desktop(item, password=None, failed=None, here=False):
     for tool in ("xfreerdp3", "xfreerdp", "wlfreerdp"):
         if not shutil.which(tool):
             continue
-        cmd = desktop_args(tool, item, port, desktop_fingerprint(item))
+        cmd = desktop_args(tool, item, port, *desktop_facts(item))
         if password is None and here:
             subprocess.call(cmd)  # typed in the terminal this was run from, errors shown there
             return
