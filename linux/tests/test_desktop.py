@@ -22,7 +22,7 @@ class DesktopTests(unittest.TestCase):
     def test_password_goes_on_stdin_not_the_command_line(self):
         with mock.patch.object(laptops.shutil, "which", return_value="/usr/bin/xfreerdp3"), \
              mock.patch.object(laptops, "rdp_port", return_value=3390), \
-             mock.patch.object(laptops, "desktop_fingerprint", return_value=None), \
+             mock.patch.object(laptops, "desktop_facts", return_value=(None, False)), \
              mock.patch.object(laptops.subprocess, "Popen") as popen:
             popen.return_value.wait.return_value = 0
             laptops.open_desktop(ITEM, "s3cret pass")
@@ -34,7 +34,7 @@ class DesktopTests(unittest.TestCase):
     def test_command_line_asks_in_the_same_terminal(self):
         with mock.patch.object(laptops.shutil, "which", return_value="/usr/bin/xfreerdp3"), \
              mock.patch.object(laptops, "rdp_port", return_value=3390), \
-             mock.patch.object(laptops, "desktop_fingerprint", return_value=None), \
+             mock.patch.object(laptops, "desktop_facts", return_value=(None, False)), \
              mock.patch.object(laptops.subprocess, "call") as call, \
              mock.patch.object(laptops, "in_terminal") as new_window:
             laptops.open_desktop(ITEM, here=True)
@@ -52,17 +52,27 @@ class DesktopTests(unittest.TestCase):
         self.assertEqual(len(seen), 5)
         laptops._watch_desktop(mock.Mock(**{"wait.return_value": 134}), None)  # nobody to tell: still fine
 
+    def test_sound_stays_with_a_headset_connected_to_the_other_computer(self):
+        for said, there in (("bluetooth=1\r\n", True), ("bluetooth=0\r\n", False), ("", False)):
+            with mock.patch.object(laptops, "_run", return_value=mock.Mock(returncode=0, stdout=said)):
+                _, headset = laptops.desktop_facts(ITEM)
+            args = laptops.desktop_args("xfreerdp3", ITEM, 3390, headset=headset)
+            self.assertEqual(("/audio-mode:1" in args, "/sound" in args), (there, not there))
+        with mock.patch.object(laptops, "_run", return_value=None):
+            self.assertEqual(laptops.desktop_facts(ITEM), (None, False))
+
     def test_certificate_comes_from_the_paired_link(self):
         raw = "-".join(["AB"] * 32)
         with mock.patch.object(laptops, "_run", return_value=mock.Mock(returncode=0, stdout="cert=%s\r\n" % raw)):
-            fp = laptops.desktop_fingerprint(ITEM)
+            fp, headset = laptops.desktop_facts(ITEM)
+        self.assertFalse(headset)
         self.assertEqual(fp, ":".join(["ab"] * 32))
         args = laptops.desktop_args("xfreerdp3", ITEM, 3390, fp)
         self.assertIn("/cert:deny,fingerprint:sha256:" + fp, args)
         self.assertNotIn("/cert:tofu", args)
         for bad in (None, mock.Mock(returncode=1, stdout="cert=" + raw), mock.Mock(returncode=0, stdout="cert=AB-CD")):
             with mock.patch.object(laptops, "_run", return_value=bad):
-                self.assertIsNone(laptops.desktop_fingerprint(ITEM))
+                self.assertIsNone(laptops.desktop_facts(ITEM)[0])
 
 
 if __name__ == "__main__":

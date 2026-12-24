@@ -408,12 +408,30 @@ namespace Daelink
             Process.Start(new ProcessStartInfo(ssh, SshArgs(item, "")) { UseShellExecute = true });
         }
 
+        const string HeadsetScript = "$ProgressPreference='SilentlyContinue';"
+            + @"$a=Get-ChildItem 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Render' | "
+            + "Where-Object { (Get-ItemProperty $_.PSPath).DeviceState -eq 1 -and "
+            + @"(Get-ItemProperty ($_.PSPath + '\Properties')).'{a45c254e-df1c-4efd-8020-67d146a850e0},24' -like 'BTH*' };"
+            + "'bluetooth=' + [int][bool]$a";
+
+        /// <summary>Whether that laptop has a Bluetooth headset or speaker connected. False when it cannot be asked.</summary>
+        static bool HasHeadset(Laptop item)
+        {
+            var ssh = SshExe("ssh.exe");
+            if (ssh == null) return false;
+            var script = Convert.ToBase64String(Encoding.Unicode.GetBytes(HeadsetScript));
+            var o = Run(ssh, SshArgs(item, "-o BatchMode=yes -o ConnectTimeout=8 ") + " \"powershell -NoProfile -OutputFormat Text -EncodedCommand " + script + "\"", LoginSeconds * 1000, out var code);
+            return o != null && code == 0 && o.Contains("bluetooth=1");
+        }
+
         public static void OpenDesktop(Laptop item)
         {
             int port = RdpPort(item.Host);
             if (port == 0) port = 3389;
             var rdp = Path.Combine(Path.GetTempPath(), "daelink-" + Regex.Replace(item.Name, @"[^A-Za-z0-9\-]", "_") + ".rdp");
-            File.WriteAllText(rdp, "full address:s:" + item.Host + ":" + port + "\r\nusername:s:" + item.User + "\r\nprompt for credentials:i:1\r\n");
+            // audiomode 1 plays on the other computer, so sound follows a headset connected there; 0 brings it here.
+            int audio = HasHeadset(item) ? 1 : 0;
+            File.WriteAllText(rdp, "full address:s:" + item.Host + ":" + port + "\r\nusername:s:" + item.User + "\r\nprompt for credentials:i:1\r\naudiomode:i:" + audio + "\r\n");
             Process.Start(new ProcessStartInfo(rdp) { UseShellExecute = true });
         }
 
