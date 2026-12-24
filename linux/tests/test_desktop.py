@@ -1,5 +1,6 @@
 import os
 import sys
+import tempfile
 import unittest
 from unittest import mock
 
@@ -60,6 +61,22 @@ class DesktopTests(unittest.TestCase):
             self.assertEqual(("/audio-mode:1" in args, "/sound" in args), (there, not there))
         with mock.patch.object(laptops, "_run", return_value=None):
             self.assertEqual(laptops.desktop_facts(ITEM), (None, False))
+
+    def test_chosen_sound_beats_the_headset_and_mic_only_goes_when_sound_comes_here(self):
+        for sound, headset, there in (("here", True, False), ("there", False, True), ("junk", True, True)):
+            args = laptops.desktop_args("xfreerdp3", dict(ITEM, sound=sound, mic=True), 3390, headset=headset)
+            self.assertEqual(("/audio-mode:1" in args, "/microphone" in args), (there, not there))
+        self.assertNotIn("/microphone", laptops.desktop_args("xfreerdp3", ITEM, 3390))
+
+    def test_choices_are_saved_and_survive_setting_up_again(self):
+        with tempfile.TemporaryDirectory() as d:
+            file = os.path.join(d, "laptops.json")
+            laptops.add("HP", "ken", "100.64.0.2", file)
+            laptops.set_option("HP", "sound", laptops.next_sound(laptops.load(file)[0]), file)
+            laptops.set_option("HP", "mic", True, file)
+            laptops.add("HP", "ken", "100.64.0.3", file)
+            item = laptops.load(file)[0]
+        self.assertEqual((item["sound"], item["mic"], item["host"]), ("here", True, "100.64.0.3"))
 
     def test_certificate_comes_from_the_paired_link(self):
         raw = "-".join(["AB"] * 32)

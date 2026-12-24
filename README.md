@@ -106,5 +106,6 @@ type its Windows user name, and paste the one line Daelink shows into PowerShell
 setup script itself over Tailscale and finishes by itself when the key works. Then use **Terminal** or **Desktop** (Remote Desktop) per laptop;
 when that laptop shares its screen, **Screen** shows and controls it in a window (F11 for full screen), and on Windows **Keyboard** uses this laptop's keyboard and mouse on it with no window (push a screen edge or press Ctrl+Alt+K to switch and return);
 the card shows which links are up. Desktop sound plays on a Bluetooth headset or speaker
-connected to that laptop when you open it, otherwise on this one. Key-only SSH, Remote Desktop only from Tailscale addresses. Same panel on both. Linux also has a command line: `daelink laptop add|setup|check|terminal|desktop|list|remove`.
+connected to that laptop when you open it, otherwise on this one. Each card has
+**Sound** (Auto, This laptop, That laptop) and **Mic** (off unless you turn it on; sent when sound plays on this laptop); both apply the next time Desktop opens. Key-only SSH, Remote Desktop only from Tailscale addresses. Same panel on both. Linux also has a command line: `daelink laptop add|setup|check|terminal|desktop|list|remove`.
 The setup script is in `linux/daelink/data/setup.ps1` and undoes with `-Undo`.
