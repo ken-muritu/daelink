@@ -46,6 +46,10 @@ Site: https://daelink.daelus.co.ke
   *Install updates automatically* to install only on click.
 - Only one copy runs at a time. Launching it again brings the panel forward and connects.
 
+## Other phones
+
+Daelink can open more than your own phone, such as a virtual phone or a spare one reached over Tailscale or the local network. Choose **Add or remove phones** (on Linux, **Add a phone...**) and give its name and `address:port`. Each saved phone gets its own **Open** button and its own window. A shortcut can open one directly with `Daelink.exe --phone "Name"` (Linux: `daelink --phone "Name"`). These windows stream at a lighter size and bitrate, because they usually cross a longer network.
+
 ## Install
 
 1. Download `Daelink-win64.zip` from [Releases](https://github.com/ken-muritu/daelink/releases) and unzip it anywhere.

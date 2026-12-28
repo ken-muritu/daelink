@@ -86,6 +86,12 @@ class Tray:
             counter[0] += 1
             self._number(c, counter)
 
+    def set_items(self, items):
+        """Replaces the whole menu, for rows that come and go (saved phones)."""
+        self.root, self.items = Item(children=items), {}
+        self._number(self.root, [0])
+        self.refresh()
+
     def start(self):
         """Registers with the desktop's tray. Returns True when a tray is there to show the icon."""
         try:

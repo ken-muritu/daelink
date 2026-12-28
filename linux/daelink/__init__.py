@@ -1,3 +1,3 @@
 """Daelink for Linux: mirror and control an Android phone (scrcpy + adb)."""
-__version__ = "0.19.5"
+__version__ = "0.21.0"
 APP_ID = "tech.daelus.Daelink"

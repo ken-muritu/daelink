@@ -31,6 +31,28 @@ namespace Daelink
                 return;
             }
 
+            // --phone <name>: just that other phone's window, for a shortcut.
+            var other = Array.IndexOf(argv, "--phone");
+            if (other >= 0 && other + 1 < argv.Length)
+            {
+                using (var s = typeof(Program).Assembly.GetManifestResourceStream("daelink.ico"))
+                    AppIcon = new Icon(s);
+                Application.EnableVisualStyles();
+                var exe = FindScrcpy();
+                var wanted = OtherPhones.Load().Find(p => string.Equals(p.Name, argv[other + 1], StringComparison.OrdinalIgnoreCase));
+                if (exe == null || wanted == null)
+                {
+                    MessageBox.Show(exe == null ? "scrcpy.exe was not found next to Daelink.exe."
+                        : "No saved phone is called " + argv[other + 1] + ".", "Daelink");
+                    return;
+                }
+                Mirror.ScrcpyPath = exe;
+                Adb.Path = Path.Combine(Path.GetDirectoryName(exe), "adb.exe");
+                var last = "";
+                if (OtherPhones.Open(wanted, Settings.Load().Sound, m => last = m) == null) MessageBox.Show(last, "Daelink");
+                return;
+            }
+
             var view = Array.IndexOf(argv, "--view");
             if (view >= 0 && view + 1 < argv.Length)
             {

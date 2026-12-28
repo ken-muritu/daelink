@@ -41,6 +41,9 @@
     <li><b>Turn on USB tethering</b> flips the tethering switch on the phone for you.</li>
   </ul>
 
+  <h2>More than one phone</h2>
+  <p>Daelink can also open a virtual phone or a spare one over Tailscale or your network. Choose <b>Add or remove phones</b> (on Linux, <b>Add a phone...</b>) and give its name and address with the debugging port. Each gets its own button and window.</p>
+
   <h2>Set up a new phone</h2>
   <p>In Daelink, click <b>Connect by QR code…</b> then <b>New phone? Show the setup code</b>, and scan it with the phone's camera. The Daelink phone app then shows a checklist that opens the right settings screen for each step. It can also keep Wireless debugging on after a restart.</p>
   <h2>Connect by QR code</h2>
@@ -54,10 +57,6 @@
   <p>Android turns Wireless debugging off when the phone restarts. Turn it on again and click <b>Connect by Wi-Fi</b>; there is no need to pair again.</p>
   <h2>From another network</h2>
   <p>Install <a href="https://tailscale.com/download">Tailscale</a> on the laptop and the phone and sign in to the same account. <b>Connect by Wi-Fi</b> then also finds the phone when the two are on different networks. After a phone restart, connect once on the same Wi-Fi first.</p>
-  <p>The Android app reaches your computers over Tailscale. If Tailscale is off when you tap <b>Control</b>, the app turns it on, and it tells you when a computer is not answering. Allow Tailscale to run without battery restrictions so the phone does not stop it.</p>
-
-  <h2>Share a screen</h2>
-  <p>On a Windows laptop, click <b>Share this screen with my devices</b>. Unlike Remote Desktop, the laptop's own keyboard and mouse keep working while you use the phone. It listens on Tailscale only and needs a key. The phone shows <b>Share screen</b> when your computer list includes the laptop's share port and key. To also use the lock screen and admin prompts, right-click the sharing icon by the clock and choose <b>Full control</b>. It installs a Windows service, with one admin prompt. Anyone holding a device with the sharing key can then control the laptop before you sign in. <b>Stop sharing</b> removes it.</p>
 
   <h2>Notifications and codes</h2>
   <p>New phone notifications show up as notifications on the laptop. Click one to open that app in the phone window. One-time codes and M-Pesa transaction codes are also copied to the clipboard. Both can be turned off with a tick box in the panel.</p>
@@ -95,8 +94,6 @@
 
   <h2>Other laptops</h2>
   <p>The panel (on Windows and on Linux) is a list of your devices, one card each, with its state and one main action. Besides the phone it can link a <b>Windows laptop</b> over <a href="https://tailscale.com/download">Tailscale</a>, a private link that opens nothing to the internet: choose <b>Add a Windows laptop</b>, pick the laptop, type its Windows user name and paste the one line Daelink shows into PowerShell (as administrator) on that laptop. Then use <b>Terminal</b> or <b>Desktop</b> (Remote Desktop) from the card. Access is by key only, and Remote Desktop accepts Tailscale addresses only.</p>
-  <p><b>Screen</b> appears when that laptop shares its screen. It opens the laptop in a window you can control. Press <b>F11</b> for full screen, where the Windows key and Alt+Tab also go to that laptop.</p>
-  <p><b>Keyboard</b> (Windows) uses this laptop's keyboard and mouse on the other one, with no window. Push the pointer against the right edge of the screen, or press <b>Ctrl+Alt+K</b>, to switch, and do the same at the other laptop's left edge to come back. To change the edge, right-click the keyboard sharing icon by the clock. If the connection drops, control returns within about 4 seconds.</p>
 
   <h2>Updates</h2>
   <p>Daelink looks for a newer release when it starts and again while it sits in the tray, asking GitHub at most once every six hours. When there is one it downloads the file, checks it against GitHub's checksum, installs it and restarts, but only while the phone window is closed, so it never interrupts you. An <b>Update</b> button also appears in the panel if you would rather do it yourself.</p>

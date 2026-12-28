@@ -22,9 +22,16 @@ namespace Daelink
         readonly FlowLayoutPanel body = new FlowLayoutPanel
         {
             Location = new Point(0, 64), FlowDirection = FlowDirection.TopDown, WrapContents = false,
-            AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, MinimumSize = new Size(360, 0), MaximumSize = new Size(360, 0), Padding = Padding.Empty,
+            AutoScroll = true, Size = new Size(360, 336), Padding = Padding.Empty,
         };
-        // Phone tools and settings: folded away until asked for, like the card layout on Linux.
+        // Every saved extra phone gets its own button, so none hides behind a menu.
+        readonly FlowLayoutPanel phonesBox = new FlowLayoutPanel
+        {
+            FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink, Margin = Padding.Empty,
+        };
+        Panel header;
+        // Phone tools and settings: opened beside the main column, so a short screen hides nothing.
         readonly Panel tools = new Panel { Size = new Size(360, 440), Margin = Padding.Empty, Visible = false };
         Button moreBtn;
         readonly RadioButton rbPc, rbPhone;
@@ -58,7 +65,8 @@ namespace Daelink
             ClientSize = new Size(360, 400);
             BackColor = Brand.Ivory;
             Controls.Add(body);
-            Controls.Add(Brand.Header("Your devices. One place."));
+            Controls.Add(header = Brand.Header("Your devices. One place."));
+            Controls.Add(tools);
             StartPosition = FormStartPosition.CenterScreen;
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
@@ -131,7 +139,16 @@ namespace Daelink
                     run.SetValue("DaelinkShare", "\"" + Application.ExecutablePath + "\" --share");
                 SetStatus("Sharing this screen. Stop it from the second Daelink icon by the clock.");
             };
-            body.Controls.AddRange(new Control[] { card, shareBtn, laptopsBox, status, updateButton, moreBtn, tools });
+            var otherBtn = new Button { Text = "Add or remove phones  \u25BE", Size = new Size(324, 34), Margin = new Padding(18, 4, 18, 0) };
+            otherBtn.Click += (s, e) =>
+            {
+                var list = new ContextMenuStrip();
+                OtherPhones.FillMenu(list.Items, OpenOther, SetStatus);
+                list.Closed += (s2, e2) => BeginInvoke(new Action(FillPhones));
+                list.Show(otherBtn, 0, otherBtn.Height);
+            };
+            body.Controls.AddRange(new Control[] { card, phonesBox, moreBtn, shareBtn, otherBtn, laptopsBox, status, updateButton });
+            FillPhones();
 
             trayPc = new ToolStripMenuItem("This PC", null, (s, e) => rbPc.Checked = true);
             trayPhone = new ToolStripMenuItem("The phone", null, (s, e) => rbPhone.Checked = true);
@@ -140,6 +157,11 @@ namespace Daelink
             menu.Items.Add("Connect", null, (s, e) => ShowPanel(true));
             menu.Items.Add("Show/hide phone (Ctrl+Alt+P)", null, (s, e) => TogglePhone(fromClick: true));
             menu.Items.Add("Transfer files...", null, (s, e) => OpenTransfer(null));
+            var others = new ToolStripMenuItem("Other phones");
+            Action fill = () => OtherPhones.FillMenu(others.DropDownItems, OpenOther, SetStatus);
+            fill(); // an empty submenu would have no arrow to open it
+            others.DropDownOpening += (s, e) => fill();
+            menu.Items.Add(others);
             menu.Items.Add(new ToolStripMenuItem("Sound plays on", null, trayPc, trayPhone));
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("Quit", null, (s, e) => Quit());
@@ -377,19 +399,52 @@ namespace Daelink
             }
         }
 
-        /// <summary>Sizes the window to what is showing, so folded tools leave no empty space.</summary>
+        void FillPhones()
+        {
+            foreach (Control c in phonesBox.Controls.Cast<Control>().ToList()) { phonesBox.Controls.Remove(c); c.Dispose(); }
+            foreach (var other in OtherPhones.Load())
+            {
+                var b = new Button { Text = "Open " + other.Name, Size = new Size(324, 38), Margin = new Padding(18, 8, 18, 0) };
+                var phoneToOpen = other;
+                b.Click += (s, e) => OpenOther(phoneToOpen);
+                phonesBox.Controls.Add(b);
+            }
+            Brand.Apply(phonesBox);
+            Fit();
+        }
+
+        /// <summary>
+        /// Sizes the window to what is showing and never past the screen: the tools sit in a second column,
+        /// and the main column scrolls if it still does not fit.
+        /// </summary>
         void Fit()
         {
+            var area = Screen.FromControl(this).WorkingArea;
+            int chrome = Height - ClientSize.Height;
             body.PerformLayout();
-            ClientSize = new Size(360, 64 + body.PreferredSize.Height + 12);
+            int bottom = 0;
+            foreach (Control c in body.Controls)
+                if (c.Visible || !IsHandleCreated) bottom = Math.Max(bottom, c.Bottom - body.AutoScrollPosition.Y + c.Margin.Bottom);
+            int side = tools.Visible ? tools.Height : 0;
+            int height = Math.Min(area.Height - chrome, 64 + Math.Max(bottom, side) + 12);
+            int width = 360 + (64 + bottom + 12 > height ? SystemInformation.VerticalScrollBarWidth : 0);
+            body.Size = new Size(width, height - 64);
+            tools.Location = new Point(width, 64);
+            ClientSize = new Size(width + (tools.Visible ? 360 : 0), height);
+            header.Width = ClientSize.Width;
+            if (Visible && WindowState == FormWindowState.Normal)
+                Location = new Point(Math.Max(area.Left, Math.Min(Left, area.Right - Width)), Math.Max(area.Top, Math.Min(Top, area.Bottom - Height)));
         }
+
+        void OpenOther(OtherPhone other) => Run(() =>
+            OtherPhones.Open(other, settings.Sound, m => BeginInvoke(new Action(() => SetStatus(m)))));
 
         void Run(Action action)
         {
             if (busy) { SetStatus("Still working on the last step..."); return; }
             busy = true;
             UseWaitCursor = true;
-            SetButtons(body, false);
+            SetButtons(body, false); SetButtons(tools, false);
             Task.Run(() =>
             {
                 try { action(); }
@@ -401,7 +456,7 @@ namespace Daelink
             {
                 busy = false;
                 UseWaitCursor = false;
-                SetButtons(body, true);
+                SetButtons(body, true); SetButtons(tools, true);
                 ShowInfo(t.Result.Item1, t.Result.Item2);
                 if (Visible) { WindowState = FormWindowState.Normal; Activate(); }
             })));
@@ -480,8 +535,8 @@ namespace Daelink
                 var help = new Label
                 {
                     Location = new Point(14, 12), Size = new Size(332, 64),
-                    Text = "Phone and PC on the same Wi-Fi. On the phone: Settings › Developer options › Wireless debugging › " +
-                           "Pair device with QR code, then scan this. Android 11 or newer.",
+                    Text = "Same Wi-Fi, Android 11+. On the phone: Settings › Developer options › Wireless debugging › " +
+                           "Pair device with QR code, then scan this.",
                 };
                 var qr = Phone.NewQr();
                 var picture = new PictureBox

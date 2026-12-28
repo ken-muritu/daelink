@@ -145,7 +145,7 @@ namespace Daelink
         }
 
         /// <summary>A folder holding Daelink's mark under the file names scrcpy looks for, or null.</summary>
-        static string IconDir()
+        internal static string IconDir()
         {
             try
             {
