@@ -535,8 +535,8 @@ namespace Daelink
                 var help = new Label
                 {
                     Location = new Point(14, 12), Size = new Size(332, 64),
-                    Text = "Phone and PC on the same Wi-Fi. On the phone: Settings › Developer options › Wireless debugging › " +
-                           "Pair device with QR code, then scan this. Android 11 or newer.",
+                    Text = "Same Wi-Fi, Android 11+. On the phone: Settings › Developer options › Wireless debugging › " +
+                           "Pair device with QR code, then scan this.",
                 };
                 var qr = Phone.NewQr();
                 var picture = new PictureBox
