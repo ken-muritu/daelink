@@ -999,14 +999,20 @@ class Panel(Gtk.ApplicationWindow):
         for phone in others.load():
             row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
             open_it = Gtk.Button(label="Open " + phone["name"], hexpand=True)
-            open_it.connect("clicked", lambda _b, p=phone: self.run(
-                lambda: others.open_phone(mirror_mod.scrcpy_path, p, self.settings.sound, self.set_status)))
+            open_it.connect("clicked", lambda _b, p=phone: self.open_other(p))
             drop = Gtk.Button(label="Remove")
-            drop.connect("clicked", lambda _b, p=phone: (others.remove(p["address"]), self.render_others(),
+            drop.connect("clicked", lambda _b, p=phone: (others.remove(p["address"]), self.phones_changed(),
                                                          self.set_status("Removed " + p["name"] + ".")))
             row.append(open_it)
             row.append(drop)
             box.append(row)
+
+    def open_other(self, phone):
+        self.run(lambda: others.open_phone(mirror_mod.scrcpy_path, phone, self.settings.sound, self.set_status))
+
+    def phones_changed(self):
+        self.render_others()
+        self.get_application().rebuild_menu()
 
     def add_phone_dialog(self):
         d, box = self._dialog("Add a phone")
@@ -1023,7 +1029,7 @@ class Panel(Gtk.ApplicationWindow):
                 problem.set_label("Give it a name and an address with a port.")
                 return
             others.add(n, a)
-            self.render_others()
+            self.phones_changed()
             self.set_status("Added " + n + ".")
             d.close()
 
@@ -1189,7 +1195,7 @@ class DaelinkApp(Gtk.Application):
             GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, sig, lambda: self.panel.quit() or False)
         self.notes = desktop.Notifications(icon, lambda tag: self.panel.notice_clicked(tag))
         sound = lambda: self.panel.settings.sound  # noqa: E731
-        items = [
+        self.menu = lambda: [
             Item("Open Daelink", lambda: self.panel.show_panel(False)),
             Item("Connect", lambda: self.panel.show_panel(True)),
             Item("Show/hide phone", lambda: self.panel.toggle_phone(True)),
@@ -1200,7 +1206,11 @@ class DaelinkApp(Gtk.Application):
             Item(kind="separator"),
             Item("Quit", lambda: self.panel.quit()),
         ]
-        self.tray = Tray(APP_ID, "Daelink", icon_pixmaps(icon), items, lambda: self.panel.show_panel(False))
+        self.phone_rows = lambda: [Item("Open " + p["name"], lambda p=p: self.panel.open_other(p))
+                                   for p in others.load()]
+        menu = lambda: self.menu()[:3] + self.phone_rows() + self.menu()[3:]  # noqa: E731
+        self.rebuild_menu = lambda: self.tray.set_items(menu())
+        self.tray = Tray(APP_ID, "Daelink", icon_pixmaps(icon), menu(), lambda: self.panel.show_panel(False))
         self.panel = Panel(self)
         started = self.tray.start()
         if os.environ.get("DAELINK_DEBUG"):
