@@ -58,6 +58,8 @@ namespace Daelink
                 .Select(l => l.Trim())
                 .Where(l => l.Contains("\t"))
                 .Select(l => { var p = l.Split('\t'); return new Device { Serial = p[0].Trim(), State = p[1].Trim() }; })
+                // Other phones open from their own list; they are never "your phone".
+                .Where(d => !OtherPhones.Load().Any(o => o.Address == d.Serial))
                 .ToList();
 
         public static bool Connect(string ip) => Run("connect", ip + ":" + Port).Contains("connected to");

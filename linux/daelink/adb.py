@@ -46,12 +46,15 @@ def run(*args):
 
 
 def devices():
+    from . import others
+    skip = {p["address"] for p in others.load()}  # other phones are never "your phone"
     out = []
     for line in run("devices").split("\n"):
         line = line.strip()
         if "\t" in line:
             serial, state = line.split("\t", 1)
-            out.append(Device(serial.strip(), state.strip()))
+            if serial.strip() not in skip:
+                out.append(Device(serial.strip(), state.strip()))
     return out
 
 

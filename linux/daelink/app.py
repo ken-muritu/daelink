@@ -13,7 +13,7 @@ gi.require_version("Gdk", "4.0")
 gi.require_version("GdkPixbuf", "2.0")
 from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk  # noqa: E402
 
-from . import APP_ID, __version__, adb, desktop, laptops, mirror as mirror_mod, net, notifier, settings as settings_mod, update, vms  # noqa: E402
+from . import APP_ID, __version__, adb, desktop, laptops, mirror as mirror_mod, net, notifier, others, settings as settings_mod, update, vms  # noqa: E402
 from .mirror import Mirror  # noqa: E402
 from .phone import Phone  # noqa: E402
 from .qrcodegen import QrCode  # noqa: E402
@@ -24,8 +24,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # the folder
 CSS = """
 window.daelink { background: #F6F2EB; color: #0D1424; }
 .dl-header { background: #0D1424; padding: 12px 18px; }
-.dl-title { color: #F6F2EB; font-weight: 600; font-size: 16px; }
-.dl-tag { color: #D9A54C; font-size: 11px; }
+.daelink label.dl-title { color: #F6F2EB; font-weight: 600; font-size: 16px; }
+.daelink label.dl-tag { color: #D9A54C; font-size: 11px; }
 .daelink button { background: #F6F2EB; color: #1C2B4A; border: 1px solid #1C2B4A; border-radius: 4px;
   font-weight: 600; box-shadow: none; text-shadow: none; min-height: 30px; }
 .daelink button:hover { background: #E8DFD0; }
@@ -189,6 +189,7 @@ class Panel(Gtk.ApplicationWindow):
         self.add_css_class("daelink")
         self.set_resizable(False)
         self.set_default_size(360, -1)
+        self.other_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         self.set_icon_name(APP_ID)
 
         outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
@@ -213,15 +214,29 @@ class Panel(Gtk.ApplicationWindow):
         body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         for side in ("top", "bottom", "start", "end"):
             getattr(body, "set_margin_" + side)(14 if side in ("top", "bottom") else 18)
-        outer.append(body)
+        # Two columns, each scrolling when the screen is short, so nothing is ever cut off.
+        columns = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
+        outer.append(columns)
+        columns.append(self._scrolled(body))
 
         self.devices = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         body.append(self.devices)
         tools = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
-        more = Gtk.Expander(label="Phone tools and settings")
-        more.set_child(tools)
+        for side in ("top", "bottom", "end"):
+            getattr(tools, "set_margin_" + side)(14 if side != "end" else 18)
+        tools.set_size_request(324, -1)
+        side_column = self._scrolled(tools)
+        side_column.set_visible(False)
+        columns.append(side_column)
+        body.append(self.other_box)
+        more = Gtk.ToggleButton(label="Phone tools and settings")
+        more.connect("toggled", lambda b: side_column.set_visible(b.get_active()))
         body.append(more)
+        add_phone = Gtk.Button(label="Add a phone...")
+        add_phone.connect("clicked", lambda _b: self.add_phone_dialog())
+        body.append(add_phone)
         self.render_devices()
+        self.render_others()
 
         primary = self._button("Connect by cable", lambda: self.run(self.phone.connect_cable))
         primary.add_css_class("dl-primary")
@@ -967,6 +982,54 @@ class Panel(Gtk.ApplicationWindow):
         button.add_css_class("suggested-action")
         button.connect("clicked", connect)
         box.append(button)
+        d.present()
+
+    def _scrolled(self, child):
+        s = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, propagate_natural_height=True,
+                               propagate_natural_width=True, child=child)
+        monitors = Gdk.Display.get_default().get_monitors()
+        high = monitors.get_item(0).get_geometry().height if monitors.get_n_items() else 768
+        s.set_max_content_height(max(320, high - 180))  # the panel, the title bar and our header
+        return s
+
+    def render_others(self):
+        box = self.other_box
+        while box.get_first_child():
+            box.remove(box.get_first_child())
+        for phone in others.load():
+            row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+            open_it = Gtk.Button(label="Open " + phone["name"], hexpand=True)
+            open_it.connect("clicked", lambda _b, p=phone: self.run(
+                lambda: others.open_phone(mirror_mod.scrcpy_path, p, self.settings.sound, self.set_status)))
+            drop = Gtk.Button(label="Remove")
+            drop.connect("clicked", lambda _b, p=phone: (others.remove(p["address"]), self.render_others(),
+                                                         self.set_status("Removed " + p["name"] + ".")))
+            row.append(open_it)
+            row.append(drop)
+            box.append(row)
+
+    def add_phone_dialog(self):
+        d, box = self._dialog("Add a phone")
+        name = Gtk.Entry(placeholder_text="A name, e.g. Spare phone")
+        address = Gtk.Entry(placeholder_text="Address and debugging port, e.g. 100.64.0.5:5555")
+        address.set_width_chars(44)
+        problem = Gtk.Label(xalign=0, wrap=True)
+        ok = Gtk.Button(label="Add")
+        ok.add_css_class("dl-primary")
+
+        def save(_b):
+            n, a = name.get_text().strip(), address.get_text().strip()
+            if not n or not others.is_address(a):
+                problem.set_label("Give it a name and an address with a port.")
+                return
+            others.add(n, a)
+            self.render_others()
+            self.set_status("Added " + n + ".")
+            d.close()
+
+        ok.connect("clicked", save)
+        for w in (name, address, problem, ok):
+            box.append(w)
         d.present()
 
     def _dialog(self, title, parent=None):

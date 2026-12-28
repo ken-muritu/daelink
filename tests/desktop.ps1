@@ -26,4 +26,7 @@ Assert-Rdp 'there' $true  $false 1 0
 $script = $laptops.GetField('HeadsetScript', $flags).GetRawConstantValue()
 $said = powershell -NoProfile -EncodedCommand ([Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($script))) 2>$null
 if ($env:CI -and ($said -join '') -ne 'bluetooth=0') { throw "headset question said: $said" }
+$isAddress = $asm.GetType('Daelink.OtherPhones', $true).GetMethod('IsAddress', $flags)
+foreach ($good in '100.64.0.5:5555', 'phone.local:37123') { if (-not $isAddress.Invoke($null, @($good))) { throw "address refused: $good" } }
+foreach ($bad in '', '100.64.0.5', '-s:5555', 'a b:5555', 'host:0', 'host:70000') { if ($isAddress.Invoke($null, @($bad))) { throw "address accepted: $bad" } }
 "Desktop logic OK ($said)"
